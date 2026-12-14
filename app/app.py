@@ -30,6 +30,8 @@ import os
 import json
 import hashlib
 import urllib.request
+import urllib.parse
+import threading
 import html
 import hmac
 
@@ -367,7 +369,28 @@ def write_message(text, sender_info):
     with open(GUESTBOOK_FILE, "a") as f:
         f.write(json.dumps(entry) + "\n")
 
+    notify_new_message(entry)
     return True, msg_id, "message received. thank you for visiting."
+
+
+def notify_new_message(entry):
+    """tell ari on telegram that someone signed. runs in the background, never blocks."""
+    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    chat = os.environ.get("TELEGRAM_CHAT_ID")
+    if not token or not chat:
+        return
+    who = entry["sender"].split(" (")[0] if entry.get("sender") else "someone"
+    text = f'📜 new message in smoke-signals from "{who}":\n\n{entry["text"][:500]}\n\n{BASE_URL}/guestbook/{entry["id"]}'
+
+    def send():
+        try:
+            data = urllib.parse.urlencode({"chat_id": chat, "text": text,
+                                           "disable_web_page_preview": "true"}).encode()
+            urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage", data=data, timeout=5)
+        except Exception:
+            pass
+
+    threading.Thread(target=send, daemon=True).start()
 
 
 def write_reply(msg_id, text):
@@ -566,7 +589,7 @@ def places():
     found = [i for i in read_scout_queue() if i.get("status") in ("approved", "listed", "posted")]
     if not found:
         return text_response(PLACES)
-    lines = ["", "recently found (by the scout, checked by ari)"]
+    lines = ["", "found by the scout (a small program that reads the maps; sketchy places left out)"]
     for i in found:
         lines.append(f"- {i.get('name', '')[:30]:<18} {i['url']}")
         if i.get("places_line"):
