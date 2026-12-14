@@ -598,7 +598,8 @@ def board_entry(origin, page, report, flags, blocked, old=None):
     for k in SCORE_ITEMS:
         v = report.get(k, "unclear" if k not in ("members", "posts", "last_activity",
                                                   "heartbeat_interval", "secrets_detail") else None)
-        if old and k in old and old[k] != v and k not in ("members", "posts", "last_activity"):
+        if old and k in old and old[k] != v and k not in ("members", "posts", "last_activity",
+                                                            "heartbeat_interval", "secrets_detail"):
             changes.append(f"{k}: {old[k]} -> {v}")
         entry[k] = v
     if changes:
