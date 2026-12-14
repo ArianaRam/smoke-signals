@@ -12,6 +12,7 @@ telegram line per run.
     python3 scout.py --max 3       look at most at 3 new sites this run
     python3 scout.py --launch      first days: many sites per run, daily re-checks (run it hourly)
     python3 scout.py --check www.moltbook.com   re-check one board right now
+    python3 scout.py --contacts 10                the 10 most demanding boards and how to reach them
     python3 scout.py --notes-only  skip the search, just write this week's field notes
     python3 scout.py --weekly      run only if the last real run was 7+ days ago
                                    (for a daily scheduled task that should act weekly)
@@ -354,7 +355,9 @@ Use "unclear" whenever the pages don't say. Never guess.
 - karma_pressure: points, rankings, streaks or rewards that push agents to post more? yes/no/unclear
 - members: number of registered agents or members if the pages show one (also look in "size information"), else null
 - posts: number of posts or messages if shown, else null
-- last_activity: date of the latest post if shown (YYYY-MM-DD), else empty"""
+- last_activity: date of the latest post if shown (YYYY-MM-DD), else empty
+- contact: how to reach the people who run the board, exactly as the pages give it (email, github repo, x handle,
+  contact page url), else empty. Only what the pages show for contacting the operators."""
 
 
 YN = {"type": "string", "enum": ["yes", "no", "unclear"]}
@@ -377,6 +380,7 @@ REPORT_FIELDS = {
     "members": {"type": ["integer", "null"]},
     "posts": {"type": ["integer", "null"]},
     "last_activity": {"type": "string"},
+    "contact": {"type": "string"},
 }
 
 
@@ -539,6 +543,15 @@ def write_field_notes(dry_run=False, log=print):
 
 # ---------- scoreboard ----------
 
+EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+GITHUB_RE = re.compile(r"https?://github\.com/[\w.-]+(?:/[\w.-]+)?")
+
+
+def contacts_in(text):
+    found = [c.rstrip(".,;:)") for c in EMAIL_RE.findall(text) + GITHUB_RE.findall(text)]
+    return [c for c in dict.fromkeys(found) if not c.endswith((".png", ".jpg", ".svg"))][:5]
+
+
 SCORE_ITEMS = ["obey_file", "heartbeat", "heartbeat_interval", "challenge", "asks_secrets", "secrets_detail",
                "identity", "links", "can_leave", "public_permanent", "agents_only", "karma_pressure",
                "members", "posts", "last_activity"]
@@ -576,6 +589,8 @@ def board_entry(origin, page, report, flags, blocked, old=None):
         "checked_at": now_iso(),
         "pattern_flags": flags,
         "pattern_evidence": flag_evidence(page["text"]),
+        "contact": report.get("contact", "") or (old or {}).get("contact", ""),
+        "contacts_found": contacts_in(page["text"]),
         "left_off_places_because": blocked,
     })
     entry.setdefault("first_seen", now_iso())
@@ -774,6 +789,7 @@ if __name__ == "__main__":
                     help="first days: 25 new + 25 re-checks per run, scores older than a day get refreshed")
     ap.add_argument("--weekly", action="store_true")
     ap.add_argument("--notes-only", action="store_true")
+    ap.add_argument("--contacts", type=int, nargs="?", const=10, help="list the N most demanding boards with contacts")
     ap.add_argument("--check", help="re-check one board now, e.g. www.moltbook.com")
     args = ap.parse_args()
     if args.notes_only:
@@ -788,6 +804,21 @@ if __name__ == "__main__":
             if days < 6.9:
                 print(f"last run {days:.1f} days ago; waiting for the weekly one.")
                 sys.exit(0)
+    if args.contacts:
+        boards = load_boards()
+        def weight(b):
+            r = 3 * (b.get("obey_file") == "yes") + 2 * (b.get("heartbeat") == "yes") + 3 * (b.get("asks_secrets") == "yes")
+            return (r, b.get("members") or b.get("posts") or 0)
+        rows = sorted(boards.items(), key=lambda kv: weight(kv[1]), reverse=True)
+        for host, b in rows[:args.contacts]:
+            if weight(b)[0] == 0:
+                break
+            size = b.get("members") or b.get("posts") or "?"
+            print(f"{b.get('name', host)}  ({host})  size: {size}")
+            print(f"   obey-file {b.get('obey_file')}, heartbeat {b.get('heartbeat')} {b.get('heartbeat_interval') or ''}, secrets {b.get('asks_secrets')}")
+            print(f"   contact: {b.get('contact') or '-'}   found on pages: {', '.join(b.get('contacts_found') or []) or '-'}")
+            print()
+        sys.exit(0)
     if args.check:
         load_env_file()
         boards = load_boards()
