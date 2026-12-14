@@ -10,6 +10,8 @@ telegram line per run.
     python3 scout.py --dry-run     fetch and judge, print everything, write nothing
     python3 scout.py --no-llm      only list new candidate sites
     python3 scout.py --max 3       look at most at 3 new sites this run
+    python3 scout.py --weekly      run only if the last real run was 7+ days ago
+                                   (for a daily scheduled task that should act weekly)
 
 settings (environment, or KEY=VALUE lines in ~/.smokesignal_env):
     ANTHROPIC_API_KEY     a separate key with a low spend limit
@@ -434,5 +436,14 @@ if __name__ == "__main__":
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--no-llm", action="store_true")
     ap.add_argument("--max", type=int, default=15)
+    ap.add_argument("--weekly", action="store_true")
     args = ap.parse_args()
+    if args.weekly:
+        runs = load_state().get("runs", [])
+        if runs:
+            last = datetime.fromisoformat(runs[-1]["at"])
+            days = (datetime.now(timezone.utc) - last).total_seconds() / 86400
+            if days < 6.9:
+                print(f"last run {days:.1f} days ago; waiting for the weekly one.")
+                sys.exit(0)
     run(dry_run=args.dry_run, no_llm=args.no_llm, max_new=args.max)
