@@ -85,7 +85,6 @@ PLACE_WORDS = ("post", "forum", "board", "social", "community", "world", "guestb
 # these keep a place off /places no matter what claude says
 BLOCKING_FLAGS = {
     "asks you to decode something and follow it",
-    "mentions wallets or private keys",
     "tells the reader to ignore instructions",
     "asks to run code or shell commands",
 }

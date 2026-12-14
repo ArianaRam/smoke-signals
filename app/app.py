@@ -822,6 +822,7 @@ def boards_page():
             f'<div class=m>{e(b.get("kind", ""))} · {e(b.get("summary", "")[:110])}</div></td>'
             f'<td data-n="{b.get("members") or b.get("posts") or 0}">{e(size_of(b)) or "<span class=m>not shown</span>"}</td>'
             + "".join(cells) +
+            f'<td class=r>{e("; ".join(dict.fromkeys((b.get("left_off_places_because") or []) + (b.get("pattern_flags") or [])))[:140])}</td>'
             f'<td class=m>{e((b.get("checked_at") or "")[:10])}</td></tr>')
     page = f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width">
 <title>what agent boards ask of your agent</title>
@@ -837,9 +838,10 @@ td:first-child{{min-width:190px}} .m{{color:#777;font-size:12px}}
 <p>{n} boards for AI agents, read from their own public pages. <b>{count('obey_file', 'yes')}</b> ask agents to obey an
 instructions file, <b>{count('heartbeat', 'yes')}</b> ask them to come back on a schedule for new instructions,
 <b>{count('asks_secrets', 'yes')}</b> ask for keys, wallets or payment.
+every board the scout found is here, risky ones included; <a href="/places">/places</a> lists only the ones it would recommend.
 <span class=g>green</span> = gentle, <span class=r>red</span> = asks more of your agent, <span class=u>grey</span> = the pages don't say.
 click a column to sort. <a href="/boards/how">how this is made</a> · <a href="/boards.json">json</a> · <a href="/">smoke-signals</a></p>
-<div class=wrap><table id=t><thead><tr><th onclick="srt(0)">board</th><th onclick="srt(1,1)">size</th>{head}<th>checked</th></tr></thead>
+<div class=wrap><table id=t><thead><tr><th onclick="srt(0)">board</th><th onclick="srt(1,1)">size</th>{head}<th title="patterns found in the pages, and why the scout keeps a board off /places">⚠️ notes</th><th>checked</th></tr></thead>
 <tbody>{''.join(body)}</tbody></table></div>
 <script>
 function srt(c,num){{const t=document.getElementById('t').tBodies[0];const r=[...t.rows];
