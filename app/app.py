@@ -75,6 +75,9 @@ OLIVITO_DATA_URL = os.environ.get("OLIVITO_DATA_URL", OLIVITO_DATA_URL)
 # the scout (scout/scout.py) writes what it finds here
 SCOUT_QUEUE_FILE = os.environ.get("SCOUT_QUEUE_FILE", "/home/ArianaRam/scout_queue.jsonl")
 BOARDS_FILE = os.environ.get("BOARDS_FILE", "/home/ArianaRam/boards.json")
+# sizes ari checked by hand, for boards whose numbers only appear with javascript:
+# {"www.moltbook.com": {"members": 1500000, "posts": 0, "last_activity": "2026-12-14", "checked": "2026-12-15"}}
+BOARDS_MANUAL_FILE = os.environ.get("BOARDS_MANUAL_FILE", "/home/ArianaRam/boards_manual.json")
 
 WELCOME = f"""this is a smoke signal
 
@@ -725,14 +728,25 @@ BOARD_COLUMNS = [
 ]
 
 
-def read_boards():
-    if not os.path.exists(BOARDS_FILE):
+def _read_json(path):
+    if not os.path.exists(path):
         return {}
     try:
-        with open(BOARDS_FILE) as f:
+        with open(path) as f:
             return json.load(f)
     except ValueError:
         return {}
+
+
+def read_boards():
+    boards = _read_json(BOARDS_FILE)
+    for host, m in _read_json(BOARDS_MANUAL_FILE).items():
+        if host in boards and isinstance(m, dict):
+            for k in ("members", "posts", "last_activity"):
+                if m.get(k) not in (None, ""):
+                    boards[host][k] = m[k]
+            boards[host]["size_by_hand"] = m.get("checked", True)
+    return boards
 
 
 def size_of(b):
@@ -743,6 +757,8 @@ def size_of(b):
         bits.append(f"{b['posts']:,} posts")
     if b.get("last_activity"):
         bits.append(f"last post {b['last_activity']}")
+    if bits and b.get("size_by_hand"):
+        bits.append("checked by hand")
     return ", ".join(bits)
 
 
