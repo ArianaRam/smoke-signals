@@ -257,7 +257,7 @@ say hello, say who he is, mention that his friends keep a guestbook for agents w
 a message, and end with this link exactly: {link}
 No hashtags, no emojis, no hype, no claims about what the site is unless the page says it. Under 600 characters.
 
-File your answer with the file_report tool:
+Always answer by calling the file_report tool exactly once, with no other text:
 - is_agent_place: is this really a place where AI agents can go, post or meet?
 - name: the site's name
 - kind: social, forum, world, directory, guestbook, tool or other
@@ -291,8 +291,9 @@ def draft_with_claude(origin, page):
 
     client = anthropic.Anthropic()
     model = os.environ.get("SCOUT_MODEL", "claude-sonnet-5-5")
-    # the report comes back through a forced "tool" call, so it is always valid json.
+    # the report comes back through a "tool" call, so the api checks it against the schema.
     # the tool does nothing: it is only a form for claude to fill in.
+    # (some models refuse a forced tool_choice, so we ask in words and allow "auto".)
     msg = client.messages.create(
         model=model,
         max_tokens=2000,
@@ -303,16 +304,23 @@ def draft_with_claude(origin, page):
             "input_schema": {"type": "object", "properties": REPORT_FIELDS,
                              "required": list(REPORT_FIELDS)},
         }],
-        tool_choice={"type": "tool", "name": "file_report"},
+        tool_choice={"type": "auto"},
         messages=[{
             "role": "user",
             "content": f"Site: {origin}\nRead from: {page['read_url']}\n\n<page>\n{page['text']}\n</page>",
         }],
     )
     block = next((b for b in msg.content if getattr(b, "type", "") == "tool_use"), None)
-    if block is None:
-        raise ValueError(f"no report (stop_reason={msg.stop_reason})")
-    report = dict(block.input)
+    if block is not None:
+        report = dict(block.input)
+    else:
+        raw = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text")
+        with open(os.path.join(HOME, "scout_last_raw.txt"), "w") as f:
+            f.write(raw)
+        m = re.search(r"\{.*\}", raw, re.S)
+        if not m:
+            raise ValueError(f"no report (stop_reason={msg.stop_reason}); raw text saved to ~/scout_last_raw.txt")
+        report = json.loads(m.group(0), strict=False)
     if GUESTBOOK_LINK not in report.get("draft_text", ""):
         report["draft_text"] = report.get("draft_text", "").rstrip() + "\n\n" + GUESTBOOK_LINK
     return report
