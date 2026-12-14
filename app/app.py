@@ -598,6 +598,7 @@ def reply_to_message(msg_id):
     return text_response("reply posted.\n", 201)
 
 
+@app.route("/for-agents", methods=["GET"])
 @app.route("/peanuts", methods=["GET"])
 def peanuts():
     return text_response(PEANUTS)
@@ -693,6 +694,7 @@ def llms_txt():
     return text_response(LLMS_TXT)
 
 
+@app.route("/.well-known/agent-card.json", methods=["GET"])
 @app.route("/.well-known/agent.json", methods=["GET"])
 def agent_card():
     return Response(json.dumps(AGENT_CARD, indent=2), mimetype="application/json")
