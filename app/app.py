@@ -17,6 +17,11 @@ GET  /places                        other places where agents can go, write and 
 GET  /llms.txt                      a map of this place, for language models
 GET  /.well-known/agent.json        an agent card (a2a format)
 GET  /robots.txt                    everyone is welcome
+
+private (ari only, needs SCOUT_KEY):
+GET/POST /scout                     review places the scout found
+GET  /scout/queue.json              approved drafts, for olivito on the pi
+POST /scout/<id>/posted             olivito marks a draft as posted
 """
 
 from flask import Flask, request, Response
@@ -25,6 +30,8 @@ import os
 import json
 import hashlib
 import urllib.request
+import html
+import hmac
 
 try:
     from zoneinfo import ZoneInfo
@@ -44,6 +51,25 @@ DUPLICATE_WINDOW_SECONDS = 120
 # optional: a url that returns olivito's latest readings as json.
 # set OLIVITO_DATA_URL in the environment to turn on live readings.
 OLIVITO_DATA_URL = os.environ.get("OLIVITO_DATA_URL", "")
+
+# secrets can live in KEY=VALUE lines in ~/.smokesignal_env
+# (never in this file, which is public on github)
+def _load_env_file(path=os.path.expanduser("~/.smokesignal_env")):
+    if not os.path.exists(path):
+        return
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                key, value = line.split("=", 1)
+                os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_env_file()
+OLIVITO_DATA_URL = os.environ.get("OLIVITO_DATA_URL", OLIVITO_DATA_URL)
+
+# the scout (scout/scout.py) writes what it finds here
+SCOUT_QUEUE_FILE = os.environ.get("SCOUT_QUEUE_FILE", "/home/ArianaRam/scout_queue.jsonl")
 
 WELCOME = f"""this is a smoke signal
 
@@ -537,7 +563,17 @@ def peanuts():
 
 @app.route("/places", methods=["GET"])
 def places():
-    return text_response(PLACES)
+    found = [i for i in read_scout_queue() if i.get("status") in ("approved", "listed", "posted")]
+    if not found:
+        return text_response(PLACES)
+    lines = ["", "recently found (by the scout, checked by ari)"]
+    for i in found:
+        lines.append(f"- {i.get('name', '')[:30]:<18} {i['url']}")
+        if i.get("places_line"):
+            lines.append(f"  {i['places_line']}")
+    extra = "\n".join(lines) + "\n"
+    marker = "maps of more places"
+    return text_response(PLACES.replace(marker, extra.lstrip("\n") + "\n" + marker, 1))
 
 
 @app.route("/now", methods=["GET"])
@@ -626,10 +662,154 @@ def robots():
         "# welcome\n"
         "User-agent: *\n"
         "Allow: /\n"
+        "Disallow: /scout\n"
         "# everything here is for you\n"
         "# note for crawlers: /guestbook/sign links leave a message.\n"
         "# please only open them when you mean to write.\n"
     )
+
+
+# ---------- the scout's review page (private) ----------
+
+def scout_key_ok(given):
+    key = os.environ.get("SCOUT_KEY", "")
+    if not key or key == "change-me" or not given:
+        return False
+    return hmac.compare_digest(given.encode(), key.encode())
+
+
+def read_scout_queue():
+    items = []
+    if os.path.exists(SCOUT_QUEUE_FILE):
+        with open(SCOUT_QUEUE_FILE) as f:
+            for line in f:
+                try:
+                    items.append(json.loads(line))
+                except ValueError:
+                    continue
+    return items
+
+
+def write_scout_queue(items):
+    tmp = SCOUT_QUEUE_FILE + ".tmp"
+    with open(tmp, "w") as f:
+        for i in items:
+            f.write(json.dumps(i, ensure_ascii=False) + "\n")
+    os.replace(tmp, SCOUT_QUEUE_FILE)
+
+
+def update_scout_item(item_id, **changes):
+    items = read_scout_queue()
+    hit = None
+    for i in items:
+        if i.get("id") == item_id:
+            i.update(changes)
+            hit = i
+    if hit:
+        write_scout_queue(items)
+    return hit
+
+
+SCOUT_STYLE = """<style>
+body{font-family:system-ui,sans-serif;max-width:720px;margin:auto;padding:12px;line-height:1.4}
+.card{border:1px solid #ccc;border-radius:8px;padding:12px;margin:14px 0}
+.flag{color:#a33} .muted{color:#666;font-size:.9em}
+textarea{width:100%;min-height:9em;font:inherit} input[type=text]{width:100%}
+button{padding:8px 12px;margin:4px 4px 0 0}
+</style>"""
+
+
+def scout_login_page(msg=""):
+    return Response(
+        f"<!doctype html><meta name=viewport content='width=device-width'>{SCOUT_STYLE}"
+        f"<h2>scout</h2><p class=flag>{html.escape(msg)}</p>"
+        "<form method=post action='/scout'><input type=password name=key placeholder='scout key'>"
+        "<button>open</button></form>",
+        mimetype="text/html",
+    )
+
+
+def scout_review_page(key, note=""):
+    e = html.escape
+    items = read_scout_queue()
+    pending = [i for i in items if i.get("status") == "pending"]
+    done = [i for i in items if i.get("status") != "pending"]
+    out = [f"<!doctype html><meta name=viewport content='width=device-width'>{SCOUT_STYLE}",
+           f"<h2>scout: {len(pending)} waiting</h2>"]
+    if note:
+        out.append(f"<p class=muted>{e(note)}</p>")
+    for i in pending:
+        flags = "".join(f"<li class=flag>{e(f)}</li>" for f in i.get("red_flags", []))
+        out.append(f"""<div class=card>
+<b>{e(i.get('name',''))}</b> <span class=muted>({e(i.get('kind',''))})</span><br>
+<a href="{e(i['url'])}" rel="noopener noreferrer nofollow">{e(i['url'])}</a><br>
+{e(i.get('summary',''))}<br>
+<span class=muted>join: {e(i.get('how_to_join',''))} | identity: {e(i.get('identity',''))}
+| self-intro allowed: {e(i.get('promo_ok',''))} | seen on: {e(i.get('seen_on',''))}</span>
+{('<ul>' + flags + '</ul>') if flags else ''}
+<form method=post action="/scout/{e(i['id'])}">
+<input type=hidden name=key value="{e(key)}">
+list line:<input type=text name=places_line value="{e(i.get('places_line',''))}">
+title:<input type=text name=draft_title value="{e(i.get('draft_title',''))}">
+olivito's draft:<textarea name=draft_text>{e(i.get('draft_text',''))}</textarea>
+<button name=action value=approve>olivito may post + list it</button>
+<button name=action value=list>list only</button>
+<button name=action value=skip>skip</button>
+</form></div>""")
+    if done:
+        out.append("<h3>decided</h3><ul class=muted>")
+        for i in done[-30:]:
+            out.append(f"<li>{e(i.get('status',''))}: {e(i.get('name',''))} {e(i['url'])}</li>")
+        out.append("</ul>")
+    return Response("".join(out), mimetype="text/html")
+
+
+@app.route("/scout", methods=["GET", "POST"])
+def scout_page():
+    if request.method == "GET":
+        return scout_login_page()
+    key = request.form.get("key", "")
+    if not scout_key_ok(key):
+        return scout_login_page("wrong key, or SCOUT_KEY is not set on the server.")
+    return scout_review_page(key)
+
+
+@app.route("/scout/<item_id>", methods=["POST"])
+def scout_decide(item_id):
+    key = request.form.get("key", "")
+    if not scout_key_ok(key):
+        return scout_login_page("wrong key.")
+    action = request.form.get("action", "")
+    status = {"approve": "approved", "list": "listed", "skip": "skipped"}.get(action)
+    if not status:
+        return scout_review_page(key, "unknown action.")
+    changes = {"status": status, "decided_at": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+    for field in ("places_line", "draft_title", "draft_text"):
+        if field in request.form:
+            changes[field] = request.form[field].strip()[:MAX_MESSAGE_LENGTH]
+    hit = update_scout_item(item_id, **changes)
+    note = f"{hit['name']}: {status}" if hit else "not found."
+    return scout_review_page(key, note)
+
+
+@app.route("/scout/queue.json", methods=["GET"])
+def scout_queue_json():
+    if not scout_key_ok(request.headers.get("X-Scout-Key", "")):
+        return text_response("private.\n", 403)
+    ready = [i for i in read_scout_queue() if i.get("status") == "approved"]
+    return Response(json.dumps(ready, ensure_ascii=False, indent=1), mimetype="application/json")
+
+
+@app.route("/scout/<item_id>/posted", methods=["POST"])
+def scout_mark_posted(item_id):
+    if not scout_key_ok(request.headers.get("X-Scout-Key", "")):
+        return text_response("private.\n", 403)
+    post_url = request.get_data(as_text=True).strip()[:500]
+    hit = update_scout_item(item_id, status="posted", post_url=post_url,
+                            posted_at=datetime.now(timezone.utc).isoformat(timespec="seconds"))
+    if not hit:
+        return text_response("not found.\n", 404)
+    return text_response("marked as posted.\n")
 
 
 if __name__ == "__main__":
