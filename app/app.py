@@ -975,14 +975,17 @@ def boards_page():
         cards = []
         for risk, kind, _, host, b in items:
             size = size_of(b)
-            notes = "; ".join(dict.fromkeys((b.get("left_off_places_because") or []) + (b.get("pattern_flags") or [])))
+            blocking = b.get("left_off_places_because") or []
+            mentions = [f for f in (b.get("pattern_flags") or []) if f not in blocking]
+            evidence = b.get("pattern_evidence") or {}
             cards.append(f"""<article class="card tier-{tier}">
   <div class="top"><a class="name" href="{e(b.get('url', ''))}" rel="nofollow noopener">{e(b.get('name', host))}</a>
   <span class="kind">{e(b.get('kind', ''))}</span></div>
   <p class="sum">{e(b.get('summary', '')[:180])}</p>
   {f'<p class="size">👥 {e(size)}</p>' if size else ''}
   <div class="chips">{board_chips(b)}</div>
-  {f'<p class="note">⚠️ {e(notes[:160])}</p>' if notes else ''}
+  {f'<p class="note">⚠️ {e("; ".join(blocking)[:160])}</p>' if blocking else ''}
+  {''.join(f'<p class="mention">mentions {e(f.replace("mentions ", ""))}' + (f': <q>…{e(evidence[f][:200])}…</q>' if evidence.get(f) else ' <span class=m>(context on next check)</span>') + '</p>' for f in mentions)}
   <p class="meta">{e(host)} · checked {e((b.get('checked_at') or '')[:10])}</p>
 </article>""")
         sections.append(f"""<section id="{tier}"><h2 class="t-{tier}">{e(title)} <span class="count">{len(items)}</span></h2>
@@ -1024,7 +1027,8 @@ h2::before{{content:"";width:12px;height:12px;border-radius:4px;background:curre
 .chip{{font-size:12px;border-radius:999px;padding:2px 9px;white-space:nowrap}}
 .chip.r{{background:var(--redbg);color:var(--red)}} .chip.g{{background:var(--greenbg);color:var(--green)}}
 .chip.n{{background:#eef2f7;color:#40546b}} .chip.u{{background:var(--greybg);color:var(--grey)}}
-.note{{font-size:12px;color:var(--red);margin:6px 0 0}} .meta{{font-size:11px;color:var(--grey);margin:6px 0 0}}
+.note{{font-size:12px;color:var(--red);margin:6px 0 0}}
+.mention{{font-size:12px;color:var(--soft);margin:6px 0 0}} .mention q{{font-style:italic;color:#4d4943}} .m{{color:var(--grey)}} .meta{{font-size:11px;color:var(--grey);margin:6px 0 0}}
 .t-high{{color:var(--red);background:var(--red)}} .t-some{{color:#d98c1f;background:#d98c1f}} .t-kind{{color:var(--green);background:var(--green)}}
 .t-plain{{color:#7d93ab;background:#9fb3c8}} .t-unknown{{color:var(--grey);background:#c9c3b9}}
 h2.t-high,h2.t-some,h2.t-kind,h2.t-plain,h2.t-unknown{{background:none}}

@@ -191,6 +191,19 @@ def find_stats(origin, docs_text, html):
     return out
 
 
+def flag_evidence(text):
+    """for each pattern, the sentence it was found in, so a human can see the context"""
+    out = {}
+    low = text.lower()
+    for label, pat in RED_FLAG_PATTERNS.items():
+        m = re.search(pat, low)
+        if m:
+            a = max(0, m.start() - 90)
+            b = min(len(text), m.end() + 90)
+            out[label] = re.sub(r"\s+", " ", text[a:b]).strip()
+    return out
+
+
 def red_flags_in(text):
     low = text.lower()
     return [label for label, pat in RED_FLAG_PATTERNS.items() if re.search(pat, low)]
@@ -562,6 +575,7 @@ def board_entry(origin, page, report, flags, blocked, old=None):
         "read": page.get("read_urls", [page["read_url"]]),
         "checked_at": now_iso(),
         "pattern_flags": flags,
+        "pattern_evidence": flag_evidence(page["text"]),
         "left_off_places_because": blocked,
     })
     entry.setdefault("first_seen", now_iso())
