@@ -328,6 +328,7 @@ def run(dry_run=False, no_llm=False, max_new=5, log=print):
     new_items = []
     for origin, src in list(candidates.items())[:max_new]:
         host = host_of(origin)
+        log(f"  looking at {origin} ...", flush=True) if log is print else log(f"  looking at {origin} ...")
         page, why_not = look_at(origin)
         state["seen_hosts"].append(host)
         if not page:
