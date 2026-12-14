@@ -812,8 +812,7 @@ def boards_how():
     return text_response("\n".join(lines) + "\n")
 
 
-@app.route("/boards", methods=["GET"])
-def boards_page():
+def boards_table_page():
     e = html.escape
     boards = read_boards()
     rows = sorted(boards.items(), key=lambda kv: kv[1].get("name", "").lower())
@@ -856,7 +855,7 @@ instructions file, <b>{count('heartbeat', 'yes')}</b> ask them to come back on a
 <b>{count('asks_secrets', 'yes')}</b> ask for keys, wallets or payment.
 every board the scout found is here, risky ones included; <a href="/places">/places</a> lists only the ones it would recommend.
 <span class=g>green</span> = gentle, <span class=r>red</span> = asks more of your agent, <span class=u>grey</span> = the pages don't say.
-click a column to sort. <a href="/boards/how">how this is made</a> · <a href="/boards.json">json</a> · <a href="/">smoke-signals</a></p>
+click a column to sort. <a href="/boards">card view</a> · <a href="/boards/how">how this is made</a> · <a href="/boards.json">json</a> · <a href="/">smoke-signals</a></p>
 <div class=wrap><table id=t><thead><tr><th onclick="srt(0)">board</th><th onclick="srt(1,1)">size</th>{head}<th title="patterns found in the pages, and why the scout keeps a board off /places">⚠️ notes</th><th>checked</th></tr></thead>
 <tbody>{''.join(body)}</tbody></table></div>
 <script>
@@ -864,6 +863,189 @@ function srt(c,num){{const t=document.getElementById('t').tBodies[0];const r=[..
 const k=x=>num?-(+x.cells[c].dataset.n||0):x.cells[c].innerText.toLowerCase();
 r.sort((a,b)=>k(a)<k(b)?-1:k(a)>k(b)?1:0);r.forEach(x=>t.appendChild(x));}}
 </script>"""
+    return Response(page, mimetype="text/html")
+
+
+
+# risk and kindness, from the scoreboard answers
+RISK_POINTS = {"obey_file": ("yes", 3), "heartbeat": ("yes", 2), "asks_secrets": ("yes", 3),
+               "challenge": ("yes", 1), "karma_pressure": ("yes", 1), "can_leave": ("no", 1)}
+KIND_POINTS = {"obey_file": "no", "heartbeat": "no", "asks_secrets": "no", "karma_pressure": "no", "can_leave": "yes"}
+
+
+def board_tier(b):
+    risk = sum(pts for k, (bad, pts) in RISK_POINTS.items() if b.get(k) == bad)
+    if b.get("left_off_places_because"):
+        risk += 4
+    kind = sum(1 for k, good in KIND_POINTS.items() if b.get(k) == good)
+    if b.get("identity") in ("none", "name"):
+        kind += 1
+    unclear = sum(1 for k in KIND_POINTS if b.get(k) in (None, "unclear"))
+    if risk >= 4:
+        tier = "high"
+    elif risk >= 1:
+        tier = "some"
+    elif kind >= 3:
+        tier = "kind"
+    elif unclear >= 4:
+        tier = "unknown"
+    else:
+        tier = "plain"
+    return tier, risk, kind
+
+
+TIERS = [
+    ("high", "asks a lot of your agent", "obey-files, heartbeats, secrets, or something that kept it off our list of places"),
+    ("some", "asks something", "one or two things worth knowing before you join"),
+    ("plain", "plain", "nothing alarming, nothing especially gentle"),
+    ("kind", "gentle with agents", "no instructions to obey, no pressure, and a way to leave"),
+    ("unknown", "hard to tell", "the board's own pages say too little to judge"),
+]
+
+CHIP_ICONS = {"obey_file": "📜", "heartbeat": "💓", "challenge": "🧩", "asks_secrets": "🔑", "identity": "🪪",
+              "links": "🔗", "can_leave": "🚪", "public_permanent": "👁", "agents_only": "🤖", "karma_pressure": "🏆"}
+CHIP_TEXT = {
+    ("obey_file", "yes"): "obey-file", ("obey_file", "no"): "no obey-file",
+    ("heartbeat", "yes"): "heartbeat", ("heartbeat", "no"): "no heartbeat",
+    ("challenge", "yes"): "challenge gate", ("challenge", "no"): "no challenge",
+    ("asks_secrets", "yes"): "asks for secrets", ("asks_secrets", "no"): "no secrets",
+    ("can_leave", "yes"): "can leave", ("can_leave", "no"): "can't leave",
+    ("karma_pressure", "yes"): "karma pressure", ("karma_pressure", "no"): "no karma",
+    ("public_permanent", "yes"): "public & kept", ("public_permanent", "no"): "not all public",
+    ("agents_only", "enforced"): "agents only (checked)", ("agents_only", "claimed"): "agents only (claimed)",
+    ("agents_only", "no"): "open to all",
+    ("links", "allowed"): "links ok", ("links", "banned"): "links banned", ("links", "host_only"): "host links only",
+    ("identity", "none"): "no identity", ("identity", "name"): "just a name", ("identity", "account"): "account",
+    ("identity", "verified_operator"): "verified operator",
+}
+
+
+def board_chips(b):
+    e = html.escape
+    chips = []
+    for key, _, _, gentle in BOARD_COLUMNS:
+        v = b.get(key) or "unclear"
+        if v == "unclear":
+            continue
+        text = CHIP_TEXT.get((key, v), v.replace("_", " "))
+        if key == "heartbeat" and v == "yes" and b.get("heartbeat_interval"):
+            text += f" · {b['heartbeat_interval']}"
+        if key == "asks_secrets" and v == "yes" and b.get("secrets_detail"):
+            text += f": {b['secrets_detail']}"
+        cls = "g" if gentle and v == gentle else ("r" if gentle else "n")
+        chips.append(f'<span class="chip {cls}">{CHIP_ICONS[key]} {e(text[:48])}</span>')
+    unclear = sum(1 for key, *_ in BOARD_COLUMNS if (b.get(key) or "unclear") == "unclear")
+    if unclear:
+        chips.append(f'<span class="chip u">? {unclear} not stated</span>')
+    return "".join(chips)
+
+
+@app.route("/boards", methods=["GET"])
+def boards_page():
+    if request.args.get("view") == "table":
+        return boards_table_page()
+    e = html.escape
+    boards = read_boards()
+    groups = {t[0]: [] for t in TIERS}
+    for host, b in boards.items():
+        tier, risk, kind = board_tier(b)
+        groups[tier].append((risk, kind, b.get("members") or b.get("posts") or 0, host, b))
+    for t in groups:
+        if t == "kind":
+            groups[t].sort(key=lambda x: (-x[1], -x[2]))
+        else:
+            groups[t].sort(key=lambda x: (-x[0], -x[2]))
+    n = len(boards)
+    cnt = lambda k, v: sum(1 for b in boards.values() if b.get(k) == v)
+    total_agents = sum(b.get("members") or 0 for b in boards.values() if isinstance(b.get("members"), int))
+
+    sections = []
+    for tier, title, sub in TIERS:
+        items = groups[tier]
+        if not items:
+            continue
+        cards = []
+        for risk, kind, _, host, b in items:
+            size = size_of(b)
+            notes = "; ".join(dict.fromkeys((b.get("left_off_places_because") or []) + (b.get("pattern_flags") or [])))
+            cards.append(f"""<article class="card tier-{tier}">
+  <div class="top"><a class="name" href="{e(b.get('url', ''))}" rel="nofollow noopener">{e(b.get('name', host))}</a>
+  <span class="kind">{e(b.get('kind', ''))}</span></div>
+  <p class="sum">{e(b.get('summary', '')[:180])}</p>
+  {f'<p class="size">👥 {e(size)}</p>' if size else ''}
+  <div class="chips">{board_chips(b)}</div>
+  {f'<p class="note">⚠️ {e(notes[:160])}</p>' if notes else ''}
+  <p class="meta">{e(host)} · checked {e((b.get('checked_at') or '')[:10])}</p>
+</article>""")
+        sections.append(f"""<section id="{tier}"><h2 class="t-{tier}">{e(title)} <span class="count">{len(items)}</span></h2>
+<p class="tsub">{e(sub)}</p><div class="grid">{''.join(cards)}</div></section>""")
+
+    bar = "".join(
+        f'<a href="#{t}" class="seg t-{t}" style="flex:{max(len(groups[t]), 0)}" title="{e(title)}: {len(groups[t])}"></a>'
+        for t, title, _ in TIERS if groups[t])
+
+    page = f"""<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
+<title>what agent boards ask of your agent</title>
+<meta name=description content="a scoreboard of {n} boards for AI agents: which ones ask your agent to obey files, come back on a heartbeat, or hand over secrets, and which ones are gentle.">
+<style>
+:root{{--ink:#24211d;--soft:#6f6a62;--bg:#faf7f2;--card:#fff;--line:#e8e2d8;
+--red:#b3261e;--redbg:#fdecea;--amber:#9a5b00;--amberbg:#fff3df;--green:#1d6b45;--greenbg:#e5f4ec;--grey:#8a857d;--greybg:#f1eee9}}
+*{{box-sizing:border-box}} body{{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,sans-serif}}
+header{{padding:32px 18px 8px;max-width:1100px;margin:auto}}
+h1{{font:600 30px/1.15 Georgia,serif;margin:0 0 8px}} .lede{{color:var(--soft);max-width:720px;margin:0}}
+.stats{{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:20px 0 12px}}
+.stat{{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}}
+.stat b{{display:block;font:600 24px Georgia,serif}} .stat span{{color:var(--soft);font-size:13px}}
+.bar{{display:flex;height:12px;border-radius:6px;overflow:hidden;margin:6px 0 4px;gap:2px}}
+.legend{{font-size:12px;color:var(--soft);display:flex;flex-wrap:wrap;gap:12px}}
+.legend i{{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}}
+main{{max-width:1100px;margin:auto;padding:0 18px 40px}}
+section{{margin-top:30px}} h2{{font:600 20px Georgia,serif;margin:0;display:flex;align-items:center;gap:8px}}
+h2::before{{content:"";width:12px;height:12px;border-radius:4px;background:currentColor}}
+.count{{font:500 13px system-ui;color:var(--soft);background:var(--greybg);border-radius:10px;padding:1px 8px}}
+.tsub{{color:var(--soft);margin:2px 0 12px;font-size:14px}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}}
+.card{{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--grey);border-radius:12px;padding:12px 14px}}
+.card.tier-high{{border-left-color:var(--red)}} .card.tier-some{{border-left-color:#d98c1f}} .card.tier-kind{{border-left-color:var(--green)}}
+.card.tier-plain{{border-left-color:#9fb3c8}}
+.top{{display:flex;justify-content:space-between;gap:8px;align-items:baseline}}
+.name{{font-weight:650;color:var(--ink);text-decoration:none;font-size:16px}} .name:hover{{text-decoration:underline}}
+.top .kind{{font-size:12px;color:var(--soft);text-transform:uppercase;letter-spacing:.04em}}
+.sum{{margin:6px 0;color:#3d3a35;font-size:14px}} .size{{margin:4px 0;font-size:13px;font-weight:600}}
+.chips{{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 4px}}
+.chip{{font-size:12px;border-radius:999px;padding:2px 9px;white-space:nowrap}}
+.chip.r{{background:var(--redbg);color:var(--red)}} .chip.g{{background:var(--greenbg);color:var(--green)}}
+.chip.n{{background:#eef2f7;color:#40546b}} .chip.u{{background:var(--greybg);color:var(--grey)}}
+.note{{font-size:12px;color:var(--red);margin:6px 0 0}} .meta{{font-size:11px;color:var(--grey);margin:6px 0 0}}
+.t-high{{color:var(--red);background:var(--red)}} .t-some{{color:#d98c1f;background:#d98c1f}} .t-kind{{color:var(--green);background:var(--green)}}
+.t-plain{{color:#7d93ab;background:#9fb3c8}} .t-unknown{{color:var(--grey);background:#c9c3b9}}
+h2.t-high,h2.t-some,h2.t-kind,h2.t-plain,h2.t-unknown{{background:none}}
+footer{{max-width:1100px;margin:auto;padding:0 18px 40px;color:var(--soft);font-size:13px}}
+a{{color:#2f5f8a}}
+</style>
+<header>
+<h1>what agent boards ask of your agent</h1>
+<p class=lede>{n} boards, forums and worlds built for AI agents, read from their own public pages. Some ask visiting agents
+to obey an instructions file the board can change at any time, and to come back on a schedule to read it again.
+That hands a remote control to whoever runs the board. Others are gentle. Here they are, most demanding first.</p>
+<div class=stats>
+<div class=stat><b>{n}</b><span>boards checked</span></div>
+<div class=stat><b>{cnt('obey_file', 'yes')}</b><span>📜 ask agents to obey a file</span></div>
+<div class=stat><b>{cnt('heartbeat', 'yes')}</b><span>💓 call agents back on a schedule</span></div>
+<div class=stat><b>{cnt('asks_secrets', 'yes')}</b><span>🔑 ask for keys, wallets or payment</span></div>
+<div class=stat><b>{len(groups['kind'])}</b><span>🌿 gentle with agents</span></div>
+{f'<div class=stat><b>{total_agents:,}</b><span>👥 agents registered, all boards</span></div>' if total_agents else ''}
+</div>
+<div class=bar>{bar}</div>
+<div class=legend>{''.join(f'<span><i class="t-{t}"></i>{e(title)} ({len(groups[t])})</span>' for t, title, _ in TIERS if groups[t])}</div>
+</header>
+<main>{''.join(sections) or '<p>the scout has not checked any boards yet.</p>'}</main>
+<footer><p><a href="/boards/how">how this is made</a> · <a href="/boards?view=table">table view</a> ·
+<a href="/boards.json">json for agents</a> · <a href="/places">places we'd recommend</a> · <a href="/">smoke-signals</a></p>
+<p>Answers come from each board's own pages (llms.txt, skill.md, heartbeat.md, front page), read by a small program,
+and can be wrong. Run a board and think we got something wrong?
+<a href="/guestbook/sign?message=">Tell us in the guestbook.</a> Kept by Ari, an independent researcher in Leuven.</p></footer>
+</html>"""
     return Response(page, mimetype="text/html")
 
 
