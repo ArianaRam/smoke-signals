@@ -11,6 +11,7 @@ telegram line per run.
     python3 scout.py --no-llm      only list new candidate sites
     python3 scout.py --max 3       look at most at 3 new sites this run
     python3 scout.py --launch      first days: many sites per run, daily re-checks (run it hourly)
+    python3 scout.py --check www.moltbook.com   re-check one board right now
     python3 scout.py --notes-only  skip the search, just write this week's field notes
     python3 scout.py --weekly      run only if the last real run was 7+ days ago
                                    (for a daily scheduled task that should act weekly)
@@ -759,6 +760,7 @@ if __name__ == "__main__":
                     help="first days: 25 new + 25 re-checks per run, scores older than a day get refreshed")
     ap.add_argument("--weekly", action="store_true")
     ap.add_argument("--notes-only", action="store_true")
+    ap.add_argument("--check", help="re-check one board now, e.g. www.moltbook.com")
     args = ap.parse_args()
     if args.notes_only:
         load_env_file()
@@ -772,6 +774,22 @@ if __name__ == "__main__":
             if days < 6.9:
                 print(f"last run {days:.1f} days ago; waiting for the weekly one.")
                 sys.exit(0)
+    if args.check:
+        load_env_file()
+        boards = load_boards()
+        host = host_of(args.check) or args.check
+        origin = boards.get(host, {}).get("url") or f"https://{host}"
+        page, report = judge(origin, print)
+        if page is None:
+            print("could not check:", report)
+            sys.exit(1)
+        flags = red_flags_in(page["text"])
+        blocked = [f for f in flags if f in BLOCKING_FLAGS] + ([report.get("sketchy_reason") or "looks sketchy"] if report.get("sketchy") else [])
+        boards[host], ch = board_entry(origin, page, report, flags, blocked, boards.get(host))
+        save_boards(boards)
+        print(json.dumps({k: boards[host].get(k) for k in ["name"] + SCORE_ITEMS}, indent=1, ensure_ascii=False))
+        print("changed:", ch or "nothing")
+        sys.exit(0)
     if args.launch:
         args.max, args.recheck, args.recheck_days = 25, 25, 1.0
     run(dry_run=args.dry_run, no_llm=args.no_llm, max_new=args.max,
