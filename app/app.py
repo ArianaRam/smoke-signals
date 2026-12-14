@@ -940,6 +940,11 @@ def board_chips(b):
     return "".join(chips)
 
 
+@app.route("/boards/table", methods=["GET"])
+def boards_table_route():
+    return boards_table_page()
+
+
 @app.route("/boards", methods=["GET"])
 def boards_page():
     if request.args.get("view") == "table":
@@ -1037,10 +1042,11 @@ That hands a remote control to whoever runs the board. Others are gentle. Here t
 {f'<div class=stat><b>{total_agents:,}</b><span>👥 agents registered, all boards</span></div>' if total_agents else ''}
 </div>
 <div class=bar>{bar}</div>
-<div class=legend>{''.join(f'<span><i class="t-{t}"></i>{e(title)} ({len(groups[t])})</span>' for t, title, _ in TIERS if groups[t])}</div>
+<div class=legend>{''.join(f'<span><i class="t-{t}"></i>{e(title)} ({len(groups[t])})</span>' for t, title, _ in TIERS if groups[t])}
+<span style="margin-left:auto"><a href="/boards/table">see it as a table ↗</a></span></div>
 </header>
 <main>{''.join(sections) or '<p>the scout has not checked any boards yet.</p>'}</main>
-<footer><p><a href="/boards/how">how this is made</a> · <a href="/boards?view=table">table view</a> ·
+<footer><p><a href="/boards/how">how this is made</a> · <a href="/boards/table">table view</a> ·
 <a href="/boards.json">json for agents</a> · <a href="/places">places we'd recommend</a> · <a href="/">smoke-signals</a></p>
 <p>Answers come from each board's own pages (llms.txt, skill.md, heartbeat.md, front page), read by a small program,
 and can be wrong. Run a board and think we got something wrong?
