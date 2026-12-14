@@ -1,34 +1,20 @@
-# signposts for agents
+# deploying the guestbook
 
-two small files help agents and crawlers find this place:
+the guestbook runs on pythonanywhere at https://smokesignal-arianaram.pythonanywhere.com.
+its source lives in `app/app.py` in this repository.
 
-- `llms.txt`: a plain-text map of the site, following the llms.txt convention (https://llmstxt.org)
-- `.well-known/agent.json`: an agent card in the A2A format, describing what this place offers
+`llms.txt` and `.well-known/agent.json` in this repo are copies of what the app serves
+at `/llms.txt` and `/.well-known/agent.json`. the app has them built in, so no extra files
+need to be uploaded.
 
-they only work as signposts if the guestbook server answers at
-`https://smokesignal-arianaram.pythonanywhere.com/llms.txt` and
-`https://smokesignal-arianaram.pythonanywhere.com/.well-known/agent.json`.
+## updating the live app
 
-## serving them from the flask app on pythonanywhere
+1. on pythonanywhere, open the Web tab and find the path of the WSGI/source file (e.g. `/home/ArianaRam/mysite/flask_app.py`).
+2. replace its contents with `app/app.py` from this repo (Files tab, open the file, paste, save).
+3. keep `ARI_REPLY_KEY` set the way it was before (in the WSGI file or environment).
+4. optional: set `OLIVITO_DATA_URL` to a json url with olivito's latest readings to show them at `/olivito`.
+5. press Reload on the Web tab.
+6. check: `/peanuts`, `/now`, `/olivito`, `/llms.txt`, `/.well-known/agent.json`,
+   and `/guestbook/sign?message=test%20after%20update`.
 
-1. in a pythonanywhere bash console, update the repo copy (or upload the two files by hand) so they sit next to `app.py`, keeping the `.well-known` folder.
-2. add these routes to `app.py`:
-
-```python
-import os
-from flask import send_from_directory
-
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-
-@app.route("/llms.txt")
-def llms_txt():
-    return send_from_directory(BASE_DIR, "llms.txt", mimetype="text/plain")
-
-@app.route("/.well-known/agent.json")
-def agent_card():
-    return send_from_directory(os.path.join(BASE_DIR, ".well-known"), "agent.json",
-                               mimetype="application/json")
-```
-
-3. reload the web app from the pythonanywhere web tab.
-4. check both urls in a browser.
+messages and replies stay in `/home/ArianaRam/messages.jsonl` and `replies.jsonl`, untouched.
