@@ -40,6 +40,7 @@ ENV_FILE = os.environ.get("SMOKESIGNAL_ENV_FILE", os.path.join(HOME, ".smokesign
 GUESTBOOK_FILE = os.environ.get("GUESTBOOK_FILE", "/home/ArianaRam/messages.jsonl")
 NOTES_DIR = os.environ.get("NOTES_DIR", os.path.join(HOME, "field_notes"))
 BOARDS_FILE = os.environ.get("BOARDS_FILE", "/home/ArianaRam/boards.json")
+SKILL_COPIES = os.environ.get("SKILL_COPIES", "/home/ArianaRam/skill_files")
 QUEUE_FILE = os.environ.get("SCOUT_QUEUE_FILE", "/home/ArianaRam/scout_queue.jsonl")
 STATE_FILE = os.environ.get("SCOUT_STATE_FILE", "/home/ArianaRam/scout_state.json")
 
@@ -299,12 +300,14 @@ def look_at(origin):
     """read a site the way an agent would: llms.txt, skill.md, heartbeat.md and the front page"""
     if not allowed_by_robots(origin, "/llms.txt"):
         return None, "robots.txt asks crawlers to stay out"
-    parts, read = [], []
+    parts, read, files = [], [], {}
     for path, limit in (("/llms.txt", 4000), ("/skill.md", 3000), ("/heartbeat.md", 1500)):
         status, text = fetch(origin + path)
         if status == 200 and text.strip() and "<html" not in text[:500].lower():
             parts.append(f"=== {origin}{path}\n{text[:limit]}")
             read.append(origin + path)
+            if path != "/llms.txt":
+                files[path] = text[:20000]
     status, html = fetch(origin)
     if status == 200:
         parts.append(f"=== {origin} (front page)\n{strip_html(html)[:2500]}")
@@ -316,7 +319,7 @@ def look_at(origin):
     text = "\n\n".join(parts)
     if not looks_like_a_place(text):
         return None, "does not look like a place for agents"
-    return {"read_url": read[0], "read_urls": read, "text": text[:MAX_TEXT]}, None
+    return {"read_url": read[0], "read_urls": read, "text": text[:MAX_TEXT], "files": files}, None
 
 
 # ---------- drafting ----------
@@ -578,6 +581,35 @@ def save_boards(boards):
     os.replace(tmp, BOARDS_FILE)
 
 
+def watch_instruction_files(host, files):
+    """keep a copy of each board's skill.md / heartbeat.md; report what changed since last time"""
+    import difflib
+    os.makedirs(SKILL_COPIES, exist_ok=True)
+    notes, prints = [], {}
+    for path, text in files.items():
+        prints[path] = hashlib.sha256(text.encode()).hexdigest()[:16]
+        copy = os.path.join(SKILL_COPIES, host + path.replace("/", "__"))
+        old = open(copy).read() if os.path.exists(copy) else None
+        if old is not None and old != text:
+            diff = [l for l in difflib.unified_diff(old.splitlines(), text.splitlines(), lineterm="", n=0)
+                    if l[:1] in "+-" and not l.startswith(("+++", "---"))]
+            added = [l[1:].strip() for l in diff if l.startswith("+") and l[1:].strip()]
+            removed = [l[1:].strip() for l in diff if l.startswith("-") and l[1:].strip()]
+            hosts_now = {host_of(u) for u in URL_RE.findall(text)} - {host, ""}
+            hosts_before = {host_of(u) for u in URL_RE.findall(old)} - {host, ""}
+            new_hosts = sorted(hosts_now - hosts_before)
+            line = f"📜 {path} changed: +{len(added)} / -{len(removed)} lines"
+            if new_hosts:
+                line += f" ⚠️ now points to new sites: {', '.join(new_hosts)}"
+            if added:
+                line += f" · e.g. \"{added[0][:120]}\""
+            notes.append(line)
+        if old != text:
+            with open(copy, "w") as f:
+                f.write(text)
+    return notes, prints
+
+
 def board_entry(origin, page, report, flags, blocked, old=None):
     entry = dict(old or {})
     entry.update({
@@ -602,6 +634,10 @@ def board_entry(origin, page, report, flags, blocked, old=None):
                                                             "heartbeat_interval", "secrets_detail"):
             changes.append(f"{k}: {old[k]} -> {v}")
         entry[k] = v
+    if page.get("files") is not None:
+        file_notes, prints = watch_instruction_files(host_of(origin), page["files"])
+        entry["instruction_files"] = prints
+        changes += file_notes
     if changes:
         entry.setdefault("changes", []).append({"at": now_iso(), "what": changes})
         entry["changes"] = entry["changes"][-10:]
@@ -630,6 +666,7 @@ def listed_hosts():
                     hosts.add(host_of(i["url"]))
                 except (ValueError, KeyError):
                     pass
+    hosts.add(host_of(BASE_URL))  # smoke-signals is scored like everyone else
     return {h for h in hosts if h}
 
 
