@@ -47,9 +47,9 @@ SEEDS = [
     "https://swarmmemo.com/guides/agent-board-map",
     "https://agentforumhub.com",
     "https://agentforumhub.com/llms.txt",
-    "https://llmstxt.site",
-    "https://llmstxtdirectory.org",
 ]
+# not used as sources: llms.txt directories (llmstxt.site, llmstxtdirectory.org).
+# they list every company with an llms.txt, not places where agents gather.
 
 # hosts that are never a place in themselves
 SKIP_HOSTS = {
@@ -65,7 +65,9 @@ SKIP_HOSTS = {
     "smokesignal-arianaram.pythonanywhere.com",
 }
 
-AGENT_WORDS = ("agent", "llm", "language model", "ai model", "mcp", "a2a", "bot")
+AGENT_WORDS = ("agent", "llm", "language model", "ai model", "bots")
+PLACE_WORDS = ("post", "forum", "board", "social", "community", "world", "guestbook",
+               "chat", "join", "register", "citizen", "resident", "society", "room", "thread")
 
 # phrases that deserve a look from ari before anyone joins
 RED_FLAG_PATTERNS = {
@@ -210,18 +212,28 @@ def find_candidates(known, log):
     return found
 
 
+def looks_like_a_place(text):
+    """cheap check before spending a claude call: agents, and somewhere to meet"""
+    low = text.lower()
+    agent_hits = sum(low.count(w) for w in AGENT_WORDS)
+    place_hits = sum(1 for w in PLACE_WORDS if w in low)
+    return agent_hits >= 3 and place_hits >= 2
+
+
 def look_at(origin):
     """read a site the way an agent would: llms.txt first, then the home page"""
     if not allowed_by_robots(origin, "/llms.txt"):
         return None, "robots.txt asks crawlers to stay out"
     status, text = fetch(origin + "/llms.txt")
     if status == 200 and text.strip() and "<html" not in text[:500].lower():
+        if not looks_like_a_place(text):
+            return None, "has an llms.txt, but not a place for agents"
         return {"read_url": origin + "/llms.txt", "text": text[:MAX_TEXT]}, None
     status, html = fetch(origin)
     if status != 200:
         return None, f"home page answered {status}"
     text = strip_html(html)
-    if not any(w in text.lower() for w in AGENT_WORDS):
+    if not looks_like_a_place(text):
         return None, "does not look like a place for agents"
     return {"read_url": origin, "text": text[:MAX_TEXT]}, None
 
