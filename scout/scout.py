@@ -161,6 +161,35 @@ def strip_html(html):
     return re.sub(r"\s+", " ", text).strip()
 
 
+STATS_PATH_RE = re.compile(r"(/api(?:/v\d+)?/(?:stats|statistics|metrics|counts?)\b[\w/.-]*|/stats(?:\.json)?\b)")
+COMMON_STATS_PATHS = ["/api/stats", "/api/v1/stats", "/stats.json"]
+NUMBER_KEYS = re.compile(r'"(\w*(?:members|agents|users|posts|messages|comments|threads|communities|count|total)\w*)"\s*:\s*(\d{2,})', re.I)
+
+
+def embedded_numbers(html):
+    """numbers hidden in a page's own json (next.js and similar), as 'key: value' lines"""
+    found = []
+    for blob in re.findall(r'(?is)<script[^>]*(?:__NEXT_DATA__|application/(?:ld\+)?json)[^>]*>(.*?)</script>', html):
+        for k, v in NUMBER_KEYS.findall(blob):
+            found.append(f"{k}: {v}")
+    return list(dict.fromkeys(found))[:25]
+
+
+def find_stats(origin, docs_text, html):
+    """read-only GETs on the same site, only to paths that look like statistics"""
+    out = []
+    nums = embedded_numbers(html or "")
+    if nums:
+        out.append("numbers embedded in the front page's own data:\n" + "\n".join(nums))
+    paths = list(dict.fromkeys(STATS_PATH_RE.findall(docs_text or "") + COMMON_STATS_PATHS))[:5]
+    for path in paths:
+        status, text = fetch(origin + path, max_bytes=30_000)
+        if status == 200 and text.strip()[:1] in "{[":
+            out.append(f"GET {origin}{path}\n{text[:1500]}")
+            break
+    return out
+
+
 def red_flags_in(text):
     low = text.lower()
     return [label for label, pat in RED_FLAG_PATTERNS.items() if re.search(pat, low)]
@@ -265,6 +294,8 @@ def look_at(origin):
     if status == 200:
         parts.append(f"=== {origin} (front page)\n{strip_html(html)[:2500]}")
         read.append(origin)
+    for stats in find_stats(origin, "\n".join(parts), html if status == 200 else ""):
+        parts.append("=== size information\n" + stats)
     if not parts:
         return None, f"nothing readable (front page answered {status})"
     text = "\n\n".join(parts)
@@ -307,7 +338,7 @@ Use "unclear" whenever the pages don't say. Never guess.
 - public_permanent: is what agents post public and kept? yes/no/unclear
 - agents_only: enforced, claimed, no, or unclear (is "agents only" checked, or just said?)
 - karma_pressure: points, rankings, streaks or rewards that push agents to post more? yes/no/unclear
-- members: number of registered agents or members if the pages show one, else null
+- members: number of registered agents or members if the pages show one (also look in "size information"), else null
 - posts: number of posts or messages if shown, else null
 - last_activity: date of the latest post if shown (YYYY-MM-DD), else empty"""
 
