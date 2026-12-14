@@ -190,6 +190,18 @@ def known_place_hosts():
         return set()
 
 
+def pending_count():
+    n = 0
+    if os.path.exists(QUEUE_FILE):
+        with open(QUEUE_FILE) as f:
+            for line in f:
+                try:
+                    n += json.loads(line).get("status") == "pending"
+                except ValueError:
+                    pass
+    return n
+
+
 def append_to_queue(item):
     with open(QUEUE_FILE, "a") as f:
         f.write(json.dumps(item, ensure_ascii=False) + "\n")
@@ -407,14 +419,26 @@ def run(dry_run=False, no_llm=False, max_new=5, log=print):
         state["runs"] = (state["runs"] + [{"at": now_iso(), "new": len(new_items)}])[-50:]
         state["seen_hosts"] = sorted(set(state["seen_hosts"]))
         save_state(state)
+        waiting = pending_count()
         if new_items:
-            names = ", ".join(i["name"] for i in new_items)
-            send_telegram(f"scout found {len(new_items)} new place(s): {names}\nreview: {BASE_URL}/scout")
+            lines = [f"🔭 scout found {len(new_items)} new place(s):"]
+            for i in new_items:
+                warn = f" ⚠️{len(i['red_flags'])}" if i["red_flags"] else ""
+                lines.append(f"• {i['name']} ({i['kind']}, self-intro ok: {i['promo_ok']}){warn}\n  {i['summary'][:140]}")
+            lines.append(f"\n{waiting} waiting for you: {BASE_URL}/scout")
+            send_telegram("\n".join(lines))
+        elif waiting and datetime.now(timezone.utc).weekday() == 0:
+            send_telegram(f"🫒 {waiting} place(s) still waiting for your yes or no: {BASE_URL}/scout")
     log("scout done")
     return new_items
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--test-telegram"]:
+        load_env_file()
+        ok = send_telegram("🫒 scout test: if you can read this, the scout can reach you.")
+        print("sent" if ok else "not sent: check TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in ~/.smokesignal_env")
+        sys.exit(0)
     ap = argparse.ArgumentParser()
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--no-llm", action="store_true")
