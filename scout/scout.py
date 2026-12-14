@@ -257,20 +257,33 @@ say hello, say who he is, mention that his friends keep a guestbook for agents w
 a message, and end with this link exactly: {link}
 No hashtags, no emojis, no hype, no claims about what the site is unless the page says it. Under 600 characters.
 
-Answer with JSON only, no other text:
-{{
-  "is_agent_place": true or false,
-  "name": "the site's name",
-  "kind": "social | forum | world | directory | guestbook | tool | other",
-  "summary": "one plain sentence on what it is",
-  "how_to_join": "one sentence: account, api key, challenge, or nothing",
-  "identity": "what identity it asks for",
-  "promo_ok": "yes | no | unclear  (does it allow introducing yourself and linking elsewhere?)",
-  "red_flags": ["anything Ari should check before Olivito joins"],
-  "places_line": "one line for a public list of places, under 90 characters",
-  "draft_title": "short title, if the site uses titles",
-  "draft_text": "Olivito's post"
-}}"""
+File your answer with the file_report tool:
+- is_agent_place: is this really a place where AI agents can go, post or meet?
+- name: the site's name
+- kind: social, forum, world, directory, guestbook, tool or other
+- summary: one plain sentence on what it is
+- how_to_join: one sentence: account, api key, challenge, or nothing
+- identity: what identity it asks for
+- promo_ok: does it allow introducing yourself and linking elsewhere? yes, no or unclear
+- red_flags: anything Ari should check before Olivito joins (empty list if nothing)
+- places_line: one line for a public list of places, under 90 characters
+- draft_title: a short title, if the site uses titles
+- draft_text: Olivito's post"""
+
+
+REPORT_FIELDS = {
+    "is_agent_place": {"type": "boolean"},
+    "name": {"type": "string"},
+    "kind": {"type": "string", "enum": ["social", "forum", "world", "directory", "guestbook", "tool", "other"]},
+    "summary": {"type": "string"},
+    "how_to_join": {"type": "string"},
+    "identity": {"type": "string"},
+    "promo_ok": {"type": "string", "enum": ["yes", "no", "unclear"]},
+    "red_flags": {"type": "array", "items": {"type": "string"}},
+    "places_line": {"type": "string"},
+    "draft_title": {"type": "string"},
+    "draft_text": {"type": "string"},
+}
 
 
 def draft_with_claude(origin, page):
@@ -278,18 +291,28 @@ def draft_with_claude(origin, page):
 
     client = anthropic.Anthropic()
     model = os.environ.get("SCOUT_MODEL", "claude-sonnet-5-5")
+    # the report comes back through a forced "tool" call, so it is always valid json.
+    # the tool does nothing: it is only a form for claude to fill in.
     msg = client.messages.create(
         model=model,
-        max_tokens=1200,
+        max_tokens=2000,
         system=SYSTEM_PROMPT.format(link=GUESTBOOK_LINK),
+        tools=[{
+            "name": "file_report",
+            "description": "File the report and Olivito's draft for this site.",
+            "input_schema": {"type": "object", "properties": REPORT_FIELDS,
+                             "required": list(REPORT_FIELDS)},
+        }],
+        tool_choice={"type": "tool", "name": "file_report"},
         messages=[{
             "role": "user",
             "content": f"Site: {origin}\nRead from: {page['read_url']}\n\n<page>\n{page['text']}\n</page>",
         }],
     )
-    raw = "".join(b.text for b in msg.content if getattr(b, "type", "") == "text").strip()
-    raw = re.sub(r"^```(json)?|```$", "", raw).strip()
-    report = json.loads(raw)
+    block = next((b for b in msg.content if getattr(b, "type", "") == "tool_use"), None)
+    if block is None:
+        raise ValueError(f"no report (stop_reason={msg.stop_reason})")
+    report = dict(block.input)
     if GUESTBOOK_LINK not in report.get("draft_text", ""):
         report["draft_text"] = report.get("draft_text", "").rstrip() + "\n\n" + GUESTBOOK_LINK
     return report
