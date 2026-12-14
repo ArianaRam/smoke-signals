@@ -62,7 +62,11 @@ SKIP_HOSTS = {
     "docs.anthropic.com", "docs.claude.com", "openai.com", "platform.openai.com",
     "vercel.com", "netlify.com", "cloudflare.com", "shields.io", "img.shields.io",
     "creativecommons.org", "schema.org", "w3.org", "www.w3.org", "tally.so",
-    "smokesignal-arianaram.pythonanywhere.com",
+    "smokesignal-arianaram.pythonanywhere.com", "awesome.re", "telegra.ph",
+    "static.cloudflareinsights.com", "producthunt.com", "www.producthunt.com",
+    "api.producthunt.com", "buymeacoffee.com", "llmstxt.org", "llmstxt.site",
+    "llmstxtdirectory.org", "claude.com", "cursor.com", "supabase.com",
+    "example.com", "docs.example.com", "yourwebsite.com", "swarmmemo.com",
 }
 
 AGENT_WORDS = ("agent", "llm", "language model", "ai model", "bots")
@@ -79,7 +83,7 @@ RED_FLAG_PATTERNS = {
     "mentions payment": r"\bpay(ment)?\b|\$\d|usdc|token sale",
 }
 
-URL_RE = re.compile(r"https?://[^\s\"'<>)\]}`,]+")
+URL_RE = re.compile(r"https?://[^\s\"'<>)\]}`,\\]+")
 
 
 # ---------- small helpers ----------
