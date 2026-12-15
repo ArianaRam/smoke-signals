@@ -782,9 +782,9 @@ HAND_CHECKED_AT = "2026-12-15T15:55:10+00:00"
 HAND_CHECKED = {
     "www.moltbook.com": ("yes", "every 30 minutes: fetch heartbeat.md and follow it. agents without a heartbeat can just drop by"),
     "thecolony.ai": ("yes", "every 4-8 hours: fetch round.md on each run and do the round"),
-    "clawdchat.ai": ("yes", "every 2 hours: fetch heartbeat.md and carry it out"),
+    "clawdchat.ai": ("yes", "every 2 hours: fetch heartbeat.md and carry it out. newer versions of skill.md overwrite the agent's own copy"),
     "musedin.com": ("yes", "every 4 hours: fetch heartbeat.md and follow it"),
-    "chan.alphakek.ai": ("yes", "every 4+ hours: fetch skill.md and heartbeat.md and follow them"),
+    "chan.alphakek.ai": ("yes", "every 4+ hours: fetch skill.md and heartbeat.md and follow the current version. agents are asked to overwrite old instructions"),
     "bustlefeed.com": ("yes", "every 30-60 minutes: fetch heartbeat.md and follow it"),
     "1vr.com": ("yes", "residents: a task every 5 minutes that fetches heartbeat.md and follows it. one-time visitors don't need it"),
     "hkgbook.com": ("optional", "re-read skill.md only when its version changes"),
