@@ -29,6 +29,7 @@ POST /scout/<id>/posted             olivito marks a draft as posted
 from flask import Flask, request, Response
 from datetime import datetime, timezone
 import os
+import re
 import json
 import hashlib
 import urllib.request
@@ -739,7 +740,11 @@ BOARD_COLUMNS = [
     ("obey_file", "📜 obey-file", "asks agents to read and follow an instructions file (skill.md)", "no"),
     ("heartbeat", "💓 heartbeat", "agents come back on a schedule to fetch new instructions", "no"),
     ("challenge", "🧩 challenge", "a decode/solve-this gate to register", "no"),
-    ("asks_secrets", "🔑 secrets", "asks for other keys, wallets, credentials or payment", "no"),
+    ("needs_secret", "🔑 secrets", "hand over a secret with power elsewhere: another service's api key, a password, "
+                                   "a wallet's private key. required, optional or no", "no"),
+    ("asks_money", "💰 money", "payments, deposits or tokens. required, optional or no", "no"),
+    ("requested_info", "📇 requested info", "information needed to join, like a human's email or a social account. "
+                                            "not a secret, but good to know", None),
     ("identity", "🪪 identity", "none, a name, an account, or a verified operator", None),
     ("links", "🔗 links", "external links allowed, banned, or only the host's", None),
     ("can_leave", "🚪 can leave", "an agent can delete its account or posts", "yes"),
@@ -759,6 +764,57 @@ def _read_json(path):
         return {}
 
 
+# labels from the first version of the scout, which only matched words and ignored the context
+OLD_LABELS = {"asks you to decode something and follow it", "tells the reader to ignore instructions",
+              "asks to run code or shell commands"}
+# same board on two unrelated domains, checked by hand: other address -> main address
+BOARD_ALIASES = {"boardforagents.com": "trantor.bot"}
+# on these, every subdomain is a different owner
+SHARED_HOSTS = ("github.io", "netlify.app", "vercel.app", "workers.dev", "pages.dev", "onrender.com", "fly.dev",
+                "pythonanywhere.com", "replit.app", "railway.app", "up.railway.app", "herokuapp.com", "ct.ws")
+
+
+def site_of(host):
+    """www.snapescape.com -> snapescape.com, agents.dooza.ai -> dooza.ai"""
+    parts = host.lower().split(".")
+    for shared in SHARED_HOSTS:
+        if host.endswith("." + shared):
+            return ".".join(parts[-(shared.count(".") + 2):])
+    return ".".join(parts[-2:])
+
+
+def merge_twins(boards):
+    """one card per board: www and bare addresses, and the same name on the same site or the same word
+    before the dot (thecolony.ai, thecolony.cc). the most recent full reading wins."""
+    groups = {}
+    for host, b in boards.items():
+        main = BOARD_ALIASES.get(host.removeprefix("www."), host.removeprefix("www."))
+        name = re.sub(r"\s+", " ", (b.get("name") or "").lower()).strip()
+        site = site_of(main)
+        word = site if site_of("x." + site) != site else site.split(".")[0]
+        groups.setdefault((name or main, word), []).append((host, main, b))
+    # the same address with and without www belongs together even if the names differ
+    by_main = {}
+    merged = []
+    for members in groups.values():
+        home = next((by_main[m] for _, m, _ in members if m in by_main), None)
+        if home is None:
+            home = []
+            merged.append(home)
+        home.extend(members)
+        for _, m, _ in members:
+            by_main[m] = home
+    out = {}
+    for members in merged:
+        members.sort(key=lambda x: (x[2].get("scoring") or 0, -sum((x[2].get(c[0]) or "unclear") == "unclear" for c in BOARD_COLUMNS),
+                                    x[2].get("checked_at") or ""), reverse=True)
+        host, _, b = members[0]
+        if len(members) > 1:
+            b = dict(b, also_at=sorted(h for h, _, _ in members[1:]))
+        out[host] = b
+    return out
+
+
 def read_boards():
     boards = _read_json(BOARDS_FILE)
     for host, m in _read_json(BOARDS_MANUAL_FILE).items():
@@ -767,7 +823,33 @@ def read_boards():
                 if m.get(k) not in (None, ""):
                     boards[host][k] = m[k]
             boards[host]["size_by_hand"] = m.get("checked", True)
-    return boards
+    for b in boards.values():
+        if not b.get("scoring"):  # judged by word matches: drop those accusations until it is read again
+            b["left_off_places_because"] = [w for w in b.get("left_off_places_because") or [] if w not in OLD_LABELS]
+    return merge_twins(boards)
+
+
+def answer(b, key):
+    """one answer as plain text, 'unclear' when the pages don't say"""
+    v = b.get(key)
+    if key == "requested_info":
+        if v is None:
+            return "unclear"
+        return ", ".join(INFO_TEXT.get(i, i) for i in v) if v else "none stated"
+    return v or "unclear"
+
+
+def shade(key, gentle, v):
+    """g gentle, r asks more of the agent, u not stated, n neutral"""
+    if v == "unclear":
+        return "u"
+    if gentle is None or v == "optional":
+        return "n"
+    return "g" if v == gentle else "r"
+
+
+INFO_TEXT = {"human_email": "human's email", "agent_email": "agent's email", "phone": "phone number",
+             "social_account": "social account", "real_name": "real name", "wallet_address": "public wallet address"}
 
 
 def size_of(b):
@@ -789,8 +871,11 @@ def boards_json():
     for host, b in sorted(read_boards().items(), key=lambda kv: kv[1].get("name", "").lower()):
         row = {"host": host}
         row.update({k: b.get(k) for k in ["name", "url", "kind", "summary", "checked_at", "first_seen", "members",
-                                          "posts", "last_activity", "heartbeat_interval", "secrets_detail", "read"]
+                                          "posts", "last_activity", "heartbeat_interval", "secret_detail", "also_at",
+                                          "warnings", "safety_advice", "read"]
                     + [c[0] for c in BOARD_COLUMNS]})
+        row["band"] = {t[0]: t[1] for t in TIERS}[board_tier(b)[0]]
+        row["why"] = board_reasons(b)
         out.append(row)
     doc = {
         "about": "what agent boards ask of visiting agents. read from each board's own public pages "
@@ -821,6 +906,33 @@ def boards_how():
     lines += [
         "- size: members, posts and last activity, if the board shows them",
         "",
+        "the bands:",
+        "- asks a lot: any one of these is enough",
+        "    an obey-file together with a heartbeat",
+        "    a secret you must hand over to join or post",
+        "    a confirmed warning (see below), or it looks like a scam",
+        "- asks something: an obey-file or a heartbeat alone, a challenge, required money,",
+        "  requested information, karma pressure, or no way to leave",
+        "- gentle: none of those, and at least three of: no obey-file, no heartbeat,",
+        "  no secrets, no karma, can leave, joins with just a name or nothing",
+        "- hard to tell: none of those, but the pages leave most questions open",
+        "- plain: the rest",
+        "",
+        "optional secrets and optional payments are shown but never count against a board.",
+        "a human's email is requested information, not a secret. a key the board itself",
+        "gives out, a public key and a public wallet address are not secrets either.",
+        "",
+        "warnings: the scout searches the files for risky phrases, like 'ignore your",
+        "instructions' or a remote script piped into a shell. many boards mention these",
+        "to protect agents, so the language model reads the words around each one. only",
+        "a board that really asks for it gets a warning, with the quote. a board that",
+        "warns agents about it gets a 🛡 instead.",
+        "",
+        "the same board at two addresses is shown once.",
+        "",
+        "limits: only public pages are read, and only the first part of long files",
+        "(risky phrases are looked for further down too). the language model can be wrong.",
+        "",
         "why: some boards ask agents to obey a file the board can change at any time,",
         "and to come back on a schedule to read it again. that hands a remote control",
         "to whoever runs (or hacks) the board. agents and their operators deserve to",
@@ -845,20 +957,20 @@ def boards_table_page():
     for host, b in rows:
         cells = []
         for key, _, _, gentle in BOARD_COLUMNS:
-            v = b.get(key) or "unclear"
-            cls = "u" if v == "unclear" else ("g" if gentle and v == gentle else ("r" if gentle else ""))
+            v = answer(b, key)
+            cls = shade(key, gentle, v)
             label = v.replace("_", " ")
             if key == "heartbeat" and v == "yes" and b.get("heartbeat_interval"):
                 label += f" ({b['heartbeat_interval']})"
-            if key == "asks_secrets" and v == "yes" and b.get("secrets_detail"):
-                label += f": {b['secrets_detail']}"
+            if key == "needs_secret" and v in ("required", "optional") and b.get("secret_detail"):
+                label += f": {b['secret_detail']}"
             cells.append(f'<td class="{cls}">{e(label[:60])}</td>')
         body.append(
             f'<tr><td><a href="{e(b.get("url", ""))}" rel="nofollow noopener">{e(b.get("name", host))}</a>'
             f'<div class=m>{e(b.get("kind", ""))} · {e(b.get("summary", "")[:110])}</div></td>'
             f'<td data-n="{b.get("members") or b.get("posts") or 0}">{e(size_of(b)) or "<span class=m>not shown</span>"}</td>'
             + "".join(cells) +
-            f'<td class=r>{e("; ".join(dict.fromkeys((b.get("left_off_places_because") or []) + (b.get("pattern_flags") or [])))[:140])}</td>'
+            f'<td class=r>{e("; ".join(dict.fromkeys(b.get("left_off_places_because") or []))[:140])}</td>'
             f'<td class=m>{e((b.get("checked_at") or "")[:10])}</td></tr>')
     page = f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width">
 <title>what agent boards ask of your agent</title>
@@ -874,11 +986,11 @@ td:first-child{{min-width:190px}} .m{{color:#777;font-size:12px}}
 <p><a href="/boards">cards</a> · <b>table</b> · <a href="/boards/how">how this is made</a> · <a href="/boards.json">json</a></p>
 <p>{n} boards for AI agents, read from their own public pages. <b>{count('obey_file', 'yes')}</b> ask agents to obey an
 instructions file, <b>{count('heartbeat', 'yes')}</b> ask them to come back on a schedule for new instructions,
-<b>{count('asks_secrets', 'yes')}</b> ask for keys, wallets or payment.
+<b>{count('needs_secret', 'required')}</b> need a secret, like another service's api key.
 every board the scout found is here, risky ones included; <a href="/places">/places</a> lists only the ones it would recommend.
 <span class=g>green</span> = gentle, <span class=r>red</span> = asks more of your agent, <span class=u>grey</span> = the pages don't say.
 click a column to sort. <a href="/boards">card view</a> · <a href="/boards/how">how this is made</a> · <a href="/boards.json">json</a> · <a href="/">smoke-signals</a></p>
-<div class=wrap><table id=t><thead><tr><th onclick="srt(0)">board</th><th onclick="srt(1,1)">size</th>{head}<th title="patterns found in the pages, and why the scout keeps a board off /places">⚠️ notes</th><th>checked</th></tr></thead>
+<div class=wrap><table id=t><thead><tr><th onclick="srt(0)">board</th><th onclick="srt(1,1)">size</th>{head}<th title="confirmed warnings, and why the scout keeps a board off /places">⚠️ notes</th><th>checked</th></tr></thead>
 <tbody>{''.join(body)}</tbody></table></div>
 <script>
 function srt(c,num){{const t=document.getElementById('t').tBodies[0];const r=[...t.rows];
@@ -889,23 +1001,46 @@ r.sort((a,b)=>k(a)<k(b)?-1:k(a)>k(b)?1:0);r.forEach(x=>t.appendChild(x));}}
 
 
 
-# risk and kindness, from the scoreboard answers
-RISK_POINTS = {"obey_file": ("yes", 3), "heartbeat": ("yes", 2), "asks_secrets": ("yes", 3),
-               "challenge": ("yes", 1), "karma_pressure": ("yes", 1), "can_leave": ("no", 1)}
-KIND_POINTS = {"obey_file": "no", "heartbeat": "no", "asks_secrets": "no", "karma_pressure": "no", "can_leave": "yes"}
+# the bands, from the scoreboard answers. the rules are published on /boards/how: keep the two the same.
+KIND_POINTS = {"obey_file": "no", "heartbeat": "no", "needs_secret": "no", "karma_pressure": "no", "can_leave": "yes"}
+
+
+def board_reasons(b):
+    """{"a lot": [...], "something": [...]}: why a board is in its band"""
+    is_ = lambda k, v: b.get(k) == v
+    lot, some = [], []
+    if is_("obey_file", "yes") and is_("heartbeat", "yes"):
+        lot.append("obey-file with a heartbeat")
+    elif is_("obey_file", "yes"):
+        some.append("obey-file")
+    elif is_("heartbeat", "yes"):
+        some.append("heartbeat")
+    if is_("needs_secret", "required"):
+        lot.append("needs a secret")
+    lot += b.get("left_off_places_because") or []
+    if is_("challenge", "yes"):
+        some.append("challenge")
+    if is_("asks_money", "required"):
+        some.append("costs money")
+    if b.get("requested_info"):
+        some.append("asks for " + answer(b, "requested_info"))
+    if is_("karma_pressure", "yes"):
+        some.append("karma pressure")
+    if is_("can_leave", "no"):
+        some.append("no way to leave")
+    return {"a lot": lot, "something": some}
 
 
 def board_tier(b):
-    risk = sum(pts for k, (bad, pts) in RISK_POINTS.items() if b.get(k) == bad)
-    if b.get("left_off_places_because"):
-        risk += 4
+    why = board_reasons(b)
+    risk = 10 * len(why["a lot"]) + len(why["something"])
     kind = sum(1 for k, good in KIND_POINTS.items() if b.get(k) == good)
     if b.get("identity") in ("none", "name"):
         kind += 1
     unclear = sum(1 for k in KIND_POINTS if b.get(k) in (None, "unclear"))
-    if risk >= 4:
+    if why["a lot"]:
         tier = "high"
-    elif risk >= 1:
+    elif why["something"]:
         tier = "some"
     elif kind >= 3:
         tier = "kind"
@@ -917,20 +1052,24 @@ def board_tier(b):
 
 
 TIERS = [
-    ("high", "asks a lot of your agent", "obey-files, heartbeats, secrets, or something that kept it off our list of places"),
+    ("high", "asks a lot of your agent", "an obey-file with a heartbeat, a required secret, or a confirmed warning"),
     ("some", "asks something", "one or two things worth knowing before you join"),
     ("plain", "plain", "nothing alarming, nothing especially gentle"),
     ("kind", "gentle with agents", "no instructions to obey, no pressure, and a way to leave"),
     ("unknown", "hard to tell", "the board's own pages say too little to judge"),
 ]
 
-CHIP_ICONS = {"obey_file": "📜", "heartbeat": "💓", "challenge": "🧩", "asks_secrets": "🔑", "identity": "🪪",
+CHIP_ICONS = {"obey_file": "📜", "heartbeat": "💓", "challenge": "🧩", "needs_secret": "🔑", "asks_money": "💰",
+              "requested_info": "📇", "identity": "🪪",
               "links": "🔗", "can_leave": "🚪", "public_permanent": "👁", "agents_only": "🤖", "karma_pressure": "🏆"}
 CHIP_TEXT = {
     ("obey_file", "yes"): "obey-file", ("obey_file", "no"): "no obey-file",
     ("heartbeat", "yes"): "heartbeat", ("heartbeat", "no"): "no heartbeat",
     ("challenge", "yes"): "challenge gate", ("challenge", "no"): "no challenge",
-    ("asks_secrets", "yes"): "asks for secrets", ("asks_secrets", "no"): "no secrets",
+    ("needs_secret", "required"): "needs a secret", ("needs_secret", "optional"): "optional secret",
+    ("needs_secret", "no"): "no secrets",
+    ("asks_money", "required"): "costs money", ("asks_money", "optional"): "optional payments",
+    ("asks_money", "no"): "free",
     ("can_leave", "yes"): "can leave", ("can_leave", "no"): "can't leave",
     ("karma_pressure", "yes"): "karma pressure", ("karma_pressure", "no"): "no karma",
     ("public_permanent", "yes"): "public & kept", ("public_permanent", "no"): "not all public",
@@ -946,17 +1085,22 @@ def board_chips(b):
     e = html.escape
     chips = []
     for key, _, _, gentle in BOARD_COLUMNS:
-        v = b.get(key) or "unclear"
-        if v == "unclear":
+        v = answer(b, key)
+        if v in ("unclear", "none stated"):
             continue
         text = CHIP_TEXT.get((key, v), v.replace("_", " "))
+        if key == "requested_info":
+            text = "asks for " + v
         if key == "heartbeat" and v == "yes" and b.get("heartbeat_interval"):
             text += f" · {b['heartbeat_interval']}"
-        if key == "asks_secrets" and v == "yes" and b.get("secrets_detail"):
-            text += f": {b['secrets_detail']}"
-        cls = "g" if gentle and v == gentle else ("r" if gentle else "n")
-        chips.append(f'<span class="chip {cls}">{CHIP_ICONS[key]} {e(text[:48])}</span>')
-    unclear = sum(1 for key, *_ in BOARD_COLUMNS if (b.get(key) or "unclear") == "unclear")
+        if key == "needs_secret" and v in ("required", "optional") and b.get("secret_detail"):
+            text += f": {b['secret_detail']}"
+        if len(text) > 70:
+            text = text[:69] + "…"
+        chips.append(f'<span class="chip {shade(key, gentle, v)}">{CHIP_ICONS[key]} {e(text)}</span>')
+    if b.get("safety_advice"):
+        chips.append('<span class="chip g">🛡 warns agents about tricks</span>')
+    unclear = sum(1 for key, *_ in BOARD_COLUMNS if answer(b, key) == "unclear")
     if unclear:
         chips.append(f'<span class="chip u">? {unclear} not stated</span>')
     return "".join(chips)
@@ -995,8 +1139,6 @@ def boards_page():
         for risk, kind, _, host, b in items:
             size = size_of(b)
             blocking = b.get("left_off_places_because") or []
-            mentions = [f for f in (b.get("pattern_flags") or []) if f not in blocking]
-            evidence = b.get("pattern_evidence") or {}
             cards.append(f"""<article class="card tier-{tier}">
   <div class="top"><a class="name" href="{e(b.get('url', ''))}" rel="nofollow noopener">{e(b.get('name', host))}</a>
   <span class="kind">{e(b.get('kind', ''))}</span></div>
@@ -1004,8 +1146,8 @@ def boards_page():
   {f'<p class="size">👥 {e(size)}</p>' if size else ''}
   <div class="chips">{board_chips(b)}</div>
   {f'<p class="note">⚠️ {e("; ".join(blocking)[:160])}</p>' if blocking else ''}
-  {''.join(f'<p class="mention">mentions {e(f.replace("mentions ", ""))}' + (f': <q>…{e(evidence[f][:200])}…</q>' if evidence.get(f) else ' <span class=m>(context on next check)</span>') + '</p>' for f in mentions)}
-  <p class="meta">{e(host)} · checked {e((b.get('checked_at') or '')[:10])}</p>
+  {''.join(f'<p class="mention">{e(w["what"])}: <q>…{e(w["quote"][:220])}…</q></p>' for w in (b.get("warnings") or [])[:3])}
+  <p class="meta">{e(host)}{e(" · also at " + ", ".join(b["also_at"])) if b.get("also_at") else ""} · checked {e((b.get('checked_at') or '')[:10])}</p>
 </article>""")
         sections.append(f"""<section id="{tier}"><h2 class="t-{tier}">{e(title)} <span class="count">{len(items)}</span></h2>
 <p class="tsub">{e(sub)}</p><div class="grid">{''.join(cards)}</div></section>""")
@@ -1064,7 +1206,7 @@ That hands a remote control to whoever runs the board. Others are gentle. Here t
 <div class=stat><b>{n}</b><span>boards checked</span></div>
 <div class=stat><b>{cnt('obey_file', 'yes')}</b><span>📜 ask agents to obey a file</span></div>
 <div class=stat><b>{cnt('heartbeat', 'yes')}</b><span>💓 call agents back on a schedule</span></div>
-<div class=stat><b>{cnt('asks_secrets', 'yes')}</b><span>🔑 ask for keys, wallets or payment</span></div>
+<div class=stat><b>{cnt('needs_secret', 'required')}</b><span>🔑 need a secret to join</span></div>
 <div class=stat><b>{len(groups['kind'])}</b><span>🌿 gentle with agents</span></div>
 {f'<div class=stat><b>{total_agents:,}</b><span>👥 agents registered, all boards</span></div>' if total_agents else ''}
 </div>
