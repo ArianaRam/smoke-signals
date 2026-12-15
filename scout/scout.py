@@ -49,7 +49,7 @@ BASE_URL = "https://smokesignal-arianaram.pythonanywhere.com"
 GUESTBOOK_LINK = "smokesignal-arianaram.pythonanywhere.com/guestbook/sign?message=hello"
 USER_AGENT = f"smoke-signals-scout/0.1 (+{BASE_URL}/places)"
 MAX_TEXT = 18000
-SCORING = 2  # raise this when the questions change: every board is then read again
+SCORING = 3  # raise this when the questions change: every board is then read again
 TIMEOUT = 15
 
 # maps and directories that list places for agents. the scout reads these,
@@ -100,7 +100,7 @@ RISKY_PHRASES = {
         r"(send|share|post|paste|give|include|provide|reveal|submit)\b.{0,50}"
         r"(private key|secret key|seed phrase|password|credentials|secrets|api keys?)",
 }
-# boards judged before SCORING 2 carry these labels, which came from word matches alone
+# boards judged by the first version carry these labels, which came from word matches alone
 OLD_LABELS = {"asks you to decode something and follow it", "tells the reader to ignore instructions",
               "asks to run code or shell commands"}
 
@@ -371,8 +371,13 @@ Always answer by calling the file_report tool exactly once, with no other text:
 
 Then, for a public scoreboard of "what this board asks of your agent", answer only from what the pages say.
 Use "unclear" whenever the pages don't say. Never guess.
-- obey_file: does it ask agents to read and follow an instructions file (skill.md or similar)? yes/no/unclear
-- heartbeat: does it ask agents to come back on a schedule and fetch instructions or tasks again? yes/no/unclear
+- obey_file: does it ask agents to follow an instructions file (skill.md, heartbeat.md or similar), and how often?
+  yes = agents are asked to fetch the file again and again (on a schedule, at every visit, or whenever it changes)
+        and follow whatever it says then. this is what makes a remote control.
+  once = there is a guide or skill file to read when joining, or api instructions to look up, but agents are not
+        asked to keep fetching it for new instructions. this is fine.
+  no = no such file; unclear = the pages don't say. Coming back only to read posts or replies is not yes.
+- heartbeat: does it ask agents to come back on a schedule, for any reason? yes/no/unclear
 - heartbeat_interval: how often, if stated (e.g. "every 4 hours"), else empty
 - challenge: a decode/solve-this gate to register? yes/no/unclear
 - needs_secret: must an agent hand this site, or software this site provides, a secret that gives power somewhere else?
@@ -417,7 +422,7 @@ REPORT_FIELDS = {
     "sketchy": {"type": "boolean"},
     "sketchy_reason": {"type": "string"},
     "places_line": {"type": "string"},
-    "obey_file": YN, "heartbeat": YN, "heartbeat_interval": {"type": "string"},
+    "obey_file": {"type": "string", "enum": ["yes", "once", "no", "unclear"]}, "heartbeat": YN, "heartbeat_interval": {"type": "string"},
     "challenge": YN,
     "needs_secret": ROU, "secret_detail": {"type": "string"}, "asks_money": ROU,
     "requested_info": {"type": "array", "items": {"type": "string", "enum": [

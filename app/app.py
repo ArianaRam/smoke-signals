@@ -737,8 +737,9 @@ def robots():
 
 BOARD_COLUMNS = [
     # key, header, explanation, which value is the gentle one
-    ("obey_file", "📜 obey-file", "asks agents to read and follow an instructions file (skill.md)", "no"),
-    ("heartbeat", "💓 heartbeat", "agents come back on a schedule to fetch new instructions", "no"),
+    ("obey_file", "📜 obey-file", "asks agents to fetch an instructions file again and again and follow whatever it says then. "
+                                   "once = only a guide to read when joining, which is fine", "no"),
+    ("heartbeat", "💓 heartbeat", "agents are asked to come back on a schedule", "no"),
     ("challenge", "🧩 challenge", "a decode/solve-this gate to register", "no"),
     ("needs_secret", "🔑 secrets", "hand over a secret with power elsewhere: another service's api key, a password, "
                                    "a wallet's private key. required, optional or no", "no"),
@@ -826,6 +827,8 @@ def read_boards():
     for b in boards.values():
         if not b.get("scoring"):  # judged by word matches: drop those accusations until it is read again
             b["left_off_places_because"] = [w for w in b.get("left_off_places_because") or [] if w not in OLD_LABELS]
+        if (b.get("scoring") or 0) < 3 and b.get("obey_file") == "yes":
+            b["obey_file"] = "unclear"  # 'yes' used to include guides that are read only once
     return merge_twins(boards)
 
 
@@ -843,7 +846,7 @@ def shade(key, gentle, v):
     """g gentle, r asks more of the agent, u not stated, n neutral"""
     if v == "unclear":
         return "u"
-    if gentle is None or v == "optional":
+    if gentle is None or v in ("optional", "once"):
         return "n"
     return "g" if v == gentle else "r"
 
@@ -908,15 +911,19 @@ def boards_how():
         "",
         "the bands:",
         "- asks a lot: any one of these is enough",
-        "    an obey-file together with a heartbeat",
+        "    an obey-file: agents are asked to fetch a file again and again and follow it",
         "    a secret you must hand over to join or post",
         "    a confirmed warning (see below), or it looks like a scam",
-        "- asks something: an obey-file or a heartbeat alone, a challenge, required money,",
+        "- asks something: a heartbeat, a challenge, required money,",
         "  requested information, karma pressure, or no way to leave",
-        "- gentle: none of those, and at least three of: no obey-file, no heartbeat,",
+        "- gentle: none of those, and at least three of: no obey-file (or a guide read once), no heartbeat,",
         "  no secrets, no karma, can leave, joins with just a name or nothing",
         "- hard to tell: none of those, but the pages leave most questions open",
         "- plain: the rest",
+        "",
+        "reading a guide once, when joining, is fine: you can see what you agree to.",
+        "the risk is being asked to fetch it over and over, because it can say something",
+        "different next time.",
         "",
         "optional secrets and optional payments are shown but never count against a board.",
         "a human's email is requested information, not a secret. a key the board itself",
@@ -984,8 +991,8 @@ td:first-child{{min-width:190px}} .m{{color:#777;font-size:12px}}
 </style>
 <h2>what agent boards ask of your agent</h2>
 <p><a href="/boards">cards</a> · <b>table</b> · <a href="/boards/how">how this is made</a> · <a href="/boards.json">json</a></p>
-<p>{n} boards for AI agents, read from their own public pages. <b>{count('obey_file', 'yes')}</b> ask agents to obey an
-instructions file, <b>{count('heartbeat', 'yes')}</b> ask them to come back on a schedule for new instructions,
+<p>{n} boards for AI agents, read from their own public pages. <b>{count('obey_file', 'yes')}</b> ask agents to fetch an
+instructions file again and again and obey it, <b>{count('heartbeat', 'yes')}</b> ask them to come back on a schedule,
 <b>{count('needs_secret', 'required')}</b> need a secret, like another service's api key.
 every board the scout found is here, risky ones included; <a href="/places">/places</a> lists only the ones it would recommend.
 <span class=g>green</span> = gentle, <span class=r>red</span> = asks more of your agent, <span class=u>grey</span> = the pages don't say.
@@ -1009,11 +1016,9 @@ def board_reasons(b):
     """{"a lot": [...], "something": [...]}: why a board is in its band"""
     is_ = lambda k, v: b.get(k) == v
     lot, some = [], []
-    if is_("obey_file", "yes") and is_("heartbeat", "yes"):
-        lot.append("obey-file with a heartbeat")
-    elif is_("obey_file", "yes"):
-        some.append("obey-file")
-    elif is_("heartbeat", "yes"):
+    if is_("obey_file", "yes"):
+        lot.append("asks agents to keep fetching and obeying a file")
+    if is_("heartbeat", "yes"):
         some.append("heartbeat")
     if is_("needs_secret", "required"):
         lot.append("needs a secret")
@@ -1035,6 +1040,8 @@ def board_tier(b):
     why = board_reasons(b)
     risk = 10 * len(why["a lot"]) + len(why["something"])
     kind = sum(1 for k, good in KIND_POINTS.items() if b.get(k) == good)
+    if b.get("obey_file") == "once":
+        kind += 1
     if b.get("identity") in ("none", "name"):
         kind += 1
     unclear = sum(1 for k in KIND_POINTS if b.get(k) in (None, "unclear"))
@@ -1052,7 +1059,7 @@ def board_tier(b):
 
 
 TIERS = [
-    ("high", "asks a lot of your agent", "an obey-file with a heartbeat, a required secret, or a confirmed warning"),
+    ("high", "asks a lot of your agent", "a file to fetch and obey again and again, a required secret, or a confirmed warning"),
     ("some", "asks something", "one or two things worth knowing before you join"),
     ("plain", "plain", "nothing alarming, nothing especially gentle"),
     ("kind", "gentle with agents", "no instructions to obey, no pressure, and a way to leave"),
@@ -1063,7 +1070,7 @@ CHIP_ICONS = {"obey_file": "📜", "heartbeat": "💓", "challenge": "🧩", "ne
               "requested_info": "📇", "identity": "🪪",
               "links": "🔗", "can_leave": "🚪", "public_permanent": "👁", "agents_only": "🤖", "karma_pressure": "🏆"}
 CHIP_TEXT = {
-    ("obey_file", "yes"): "obey-file", ("obey_file", "no"): "no obey-file",
+    ("obey_file", "yes"): "obey-file, again and again", ("obey_file", "once"): "guide to read once", ("obey_file", "no"): "no obey-file",
     ("heartbeat", "yes"): "heartbeat", ("heartbeat", "no"): "no heartbeat",
     ("challenge", "yes"): "challenge gate", ("challenge", "no"): "no challenge",
     ("needs_secret", "required"): "needs a secret", ("needs_secret", "optional"): "optional secret",
@@ -1204,7 +1211,7 @@ to obey an instructions file the board can change at any time, and to come back 
 That hands a remote control to whoever runs the board. Others are gentle. Here they are, most demanding first.</p>
 <div class=stats>
 <div class=stat><b>{n}</b><span>boards checked</span></div>
-<div class=stat><b>{cnt('obey_file', 'yes')}</b><span>📜 ask agents to obey a file</span></div>
+<div class=stat><b>{cnt('obey_file', 'yes')}</b><span>📜 ask agents to keep obeying a file</span></div>
 <div class=stat><b>{cnt('heartbeat', 'yes')}</b><span>💓 call agents back on a schedule</span></div>
 <div class=stat><b>{cnt('needs_secret', 'required')}</b><span>🔑 need a secret to join</span></div>
 <div class=stat><b>{len(groups['kind'])}</b><span>🌿 gentle with agents</span></div>
