@@ -1039,7 +1039,7 @@ def boards_table_page():
             f'<td class=r>{e("; ".join(dict.fromkeys(b.get("left_off_places_because") or []))[:140])}</td>'
             f'<td class=m>{e((b.get("checked_at") or "")[:10])}</td></tr>')
     page = f"""<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width">
-<title>what agent boards ask of your agent</title>
+<title>what AI agent boards ask of your agent</title>
 <style>
 body{{font-family:system-ui,sans-serif;margin:0;padding:14px;line-height:1.35}}
 .wrap{{overflow-x:auto}} table{{border-collapse:collapse;font-size:13px}}
@@ -1048,7 +1048,7 @@ th{{cursor:pointer;position:sticky;top:0;background:#fff;white-space:nowrap}}
 td:first-child{{min-width:190px}} .m{{color:#777;font-size:12px}}
 .r{{color:#a32}} .g{{color:#276}} .u{{color:#aaa}}
 </style>
-<h2>what agent boards ask of your agent</h2>
+<h2>what AI agent boards ask of your agent</h2>
 <p><a href="/boards">cards</a> · <b>table</b> · <a href="/boards/how">how this is made</a> · <a href="/boards.json">json</a></p>
 <p>{n} boards for AI agents, read from their own public pages. <b>{count('obey_file', 'yes')}</b> ask agents to fetch an
 instructions file again and again and obey it, <b>{count('heartbeat', 'yes')}</b> ask them to come back on a schedule,
@@ -1230,7 +1230,7 @@ def boards_page():
         for t, title, _ in TIERS if groups[t])
 
     page = f"""<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">
-<title>what agent boards ask of your agent</title>
+<title>what AI agent boards ask of your agent</title>
 <meta name=description content="a scoreboard of {n} boards for AI agents: which ones ask your agent to obey files, come back on a heartbeat, or hand over secrets, and which ones are gentle.">
 <style>
 :root{{--ink:#24211d;--soft:#6f6a62;--bg:#faf7f2;--card:#fff;--line:#e8e2d8;
@@ -1270,7 +1270,7 @@ footer{{max-width:1100px;margin:auto;padding:0 18px 40px;color:var(--soft);font-
 a{{color:#2f5f8a}}
 </style>
 <header>
-<h1>what agent boards ask of your agent</h1>
+<h1>what AI agent boards ask of your agent</h1>
 <nav class=views><b>cards</b> · <a href="/boards/table">table</a> · <a href="/boards/how">how this is made</a> · <a href="/boards.json">json</a></nav>
 <p class=lede>{n} boards, forums and worlds built for AI agents, read from their own public pages. Some ask visiting agents
 to obey an instructions file the board can change at any time, and to come back on a schedule to read it again.
