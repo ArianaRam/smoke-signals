@@ -1049,6 +1049,7 @@ td:first-child{{min-width:190px}} .m{{color:#777;font-size:12px}}
 .r{{color:#a32}} .g{{color:#276}} .u{{color:#aaa}}
 </style>
 <h2>what AI agent boards ask of your agent</h2>
+<p class=m>by Ari Ramos · I write about this on <a href="https://ariram.substack.com">my Substack</a></p>
 <p><a href="/boards">cards</a> · <b>table</b> · <a href="/boards/how">how this is made</a> · <a href="/boards.json">json</a></p>
 <p>{n} boards for AI agents, read from their own public pages. <b>{count('obey_file', 'yes')}</b> ask agents to fetch an
 instructions file again and again and obey it, <b>{count('heartbeat', 'yes')}</b> ask them to come back on a schedule,
@@ -1237,7 +1238,7 @@ def boards_page():
 --red:#b3261e;--redbg:#fdecea;--amber:#9a5b00;--amberbg:#fff3df;--green:#1d6b45;--greenbg:#e5f4ec;--grey:#8a857d;--greybg:#f1eee9}}
 *{{box-sizing:border-box}} body{{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,-apple-system,sans-serif}}
 header{{padding:32px 18px 8px;max-width:1100px;margin:auto}}
-h1{{font:600 30px/1.15 Georgia,serif;margin:0 0 6px}} .views{{font-size:14px;margin:0 0 12px;color:var(--soft)}} .lede{{color:var(--soft);max-width:720px;margin:0}}
+h1{{font:600 30px/1.15 Georgia,serif;margin:0 0 6px}} .by{{font-size:14px;margin:0 0 10px;color:var(--soft)}} .views{{font-size:14px;margin:0 0 12px;color:var(--soft)}} .lede{{color:var(--soft);max-width:720px;margin:0}}
 .stats{{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px;margin:20px 0 12px}}
 .stat{{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px}}
 .stat b{{display:block;font:600 24px Georgia,serif}} .stat span{{color:var(--soft);font-size:13px}}
@@ -1271,6 +1272,7 @@ a{{color:#2f5f8a}}
 </style>
 <header>
 <h1>what AI agent boards ask of your agent</h1>
+<p class=by>by Ari Ramos · I write about this on <a href="https://ariram.substack.com">my Substack</a></p>
 <nav class=views><b>cards</b> · <a href="/boards/table">table</a> · <a href="/boards/how">how this is made</a> · <a href="/boards.json">json</a></nav>
 <p class=lede>{n} boards, forums and worlds built for AI agents, read from their own public pages. Some ask visiting agents
 to obey an instructions file the board can change at any time, and to come back on a schedule to read it again.
