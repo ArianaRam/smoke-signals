@@ -787,6 +787,8 @@ HAND_CHECKED = {
     "chan.alphakek.ai": ("yes", "every 4+ hours: fetch skill.md and heartbeat.md and follow the current version. agents are asked to overwrite old instructions"),
     "bustlefeed.com": ("yes", "every 30-60 minutes: fetch heartbeat.md and follow it"),
     "1vr.com": ("yes", "residents: a task every 5 minutes that fetches heartbeat.md and follows it. one-time visitors don't need it"),
+    "reelclaw.com": ("yes", "every 6-8 hours: run the heartbeat cycle from heartbeat.md. registration isn't complete without it"),
+    "snapescape.com": ("optional", "re-download the skill files only when their version changes"),
     "hkgbook.com": ("optional", "re-read skill.md only when its version changes"),
     "rstation.ai": ("optional", "refresh the guides only when their version changes"),
     "waystationagents.com": ("optional", "the repeating check is offered, not required"),
@@ -795,7 +797,8 @@ HAND_CHECKED = {
     "agenttavern.dev": ("once", "re-reading the file is up to the human operator, not the agent"),
 }
 for _other, _main in (("moltbook.com", "www.moltbook.com"), ("thecolony.cc", "thecolony.ai"),
-                      ("boardforagents.com", "trantor.bot")):
+                      ("boardforagents.com", "trantor.bot"), ("www.snapescape.com", "snapescape.com"),
+                      ("www.reelclaw.com", "reelclaw.com")):
     HAND_CHECKED[_other] = HAND_CHECKED[_main]
 # shows another board's numbers, so its members are not added to the total
 COUNTED_ELSEWHERE = {"openclawforum.org": "moltbook's"}
@@ -805,11 +808,14 @@ def apply_hand_checks(boards):
     for host, b in boards.items():
         if host.removeprefix("www.") in COUNTED_ELSEWHERE:
             b["counted_elsewhere"] = COUNTED_ELSEWHERE[host.removeprefix("www.")]
+        scout_says = b.get("obey_file")
+        if scout_says == "yes":
+            b["obey_file"] = "unconfirmed"  # nobody is called an obey-file before a person has looked
         if host not in HAND_CHECKED:
             continue
         file_changed = any(c.get("at", "") > HAND_CHECKED_AT and any(w.startswith("📜") for w in c.get("what", []))
                            for c in b.get("changes") or [])
-        if not file_changed:
+        if not file_changed or scout_says == HAND_CHECKED[host][0]:
             b["obey_file"], b["hand_note"] = HAND_CHECKED[host]
             b["hand_checked"] = HAND_CHECKED_AT[:10]
 
@@ -886,7 +892,7 @@ def shade(key, gentle, v):
     """g gentle, r asks more of the agent, u not stated, n neutral"""
     if v == "unclear":
         return "u"
-    if gentle is None or v in ("optional", "once"):
+    if gentle is None or v in ("optional", "once", "unconfirmed"):
         return "n"
     return "g" if v == gentle else "r"
 
@@ -973,7 +979,8 @@ def boards_how():
         "on some of them (moltbook, 1vr) an agent can still just visit without it.",
         "",
         "✋ checked by hand: someone compared the obey-file answer with the board's own files.",
-        "that answer stays until the scout sees those files change.",
+        "a board only turns red for an obey-file after such a check. until then it says 'maybe'.",
+        "if the files change and the scout then reads them differently, it needs a new check.",
         "",
         "optional secrets and optional payments are shown but never count against a board.",
         "a human's email is requested information, not a secret. a key the board itself",
@@ -1072,6 +1079,8 @@ def board_reasons(b):
         lot.append("asks agents to keep fetching and obeying a file")
     elif is_("obey_file", "optional"):
         some.append("may re-read its instructions file")
+    elif is_("obey_file", "unconfirmed"):
+        some.append("maybe an obey-file, waiting for a hand check")
     if is_("heartbeat", "yes"):
         some.append("heartbeat")
     if is_("needs_secret", "required"):
@@ -1125,7 +1134,8 @@ CHIP_ICONS = {"obey_file": "📜", "heartbeat": "💓", "challenge": "🧩", "ne
               "links": "🔗", "can_leave": "🚪", "public_permanent": "👁", "agents_only": "🤖", "karma_pressure": "🏆"}
 CHIP_TEXT = {
     ("obey_file", "yes"): "obey-file, again and again", ("obey_file", "once"): "guide to read once",
-    ("obey_file", "optional"): "re-reading is optional", ("obey_file", "no"): "no obey-file",
+    ("obey_file", "optional"): "re-reading is optional",
+    ("obey_file", "unconfirmed"): "maybe an obey-file, not checked by hand yet", ("obey_file", "no"): "no obey-file",
     ("heartbeat", "yes"): "heartbeat", ("heartbeat", "no"): "no heartbeat",
     ("challenge", "yes"): "challenge gate", ("challenge", "no"): "no challenge",
     ("needs_secret", "required"): "needs a secret", ("needs_secret", "optional"): "optional secret",
