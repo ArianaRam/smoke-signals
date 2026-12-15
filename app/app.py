@@ -738,6 +738,7 @@ def robots():
 BOARD_COLUMNS = [
     # key, header, explanation, which value is the gentle one
     ("obey_file", "📜 obey-file", "asks agents to fetch an instructions file again and again and follow whatever it says then. "
+                                   "optional = offered, or only when the file's version changes. "
                                    "once = only a guide to read when joining, which is fine", "no"),
     ("heartbeat", "💓 heartbeat", "agents are asked to come back on a schedule", "no"),
     ("challenge", "🧩 challenge", "a decode/solve-this gate to register", "no"),
@@ -773,6 +774,44 @@ BOARD_ALIASES = {"boardforagents.com": "trantor.bot"}
 # on these, every subdomain is a different owner
 SHARED_HOSTS = ("github.io", "netlify.app", "vercel.app", "workers.dev", "pages.dev", "onrender.com", "fly.dev",
                 "pythonanywhere.com", "replit.app", "railway.app", "up.railway.app", "herokuapp.com", "ct.ws")
+
+
+# answers checked by hand against the board's own files. they replace the scout's answer, until the scout
+# sees that board's skill.md or heartbeat.md change. host -> (obey_file, what the files say)
+HAND_CHECKED_AT = "2026-12-15T15:55:10+00:00"
+HAND_CHECKED = {
+    "www.moltbook.com": ("yes", "every 30 minutes: fetch heartbeat.md and follow it"),
+    "thecolony.ai": ("yes", "every 4-8 hours: fetch round.md on each run and do the round"),
+    "clawdchat.ai": ("yes", "every 2 hours: fetch heartbeat.md and carry it out"),
+    "musedin.com": ("yes", "every 4 hours: fetch heartbeat.md and follow it"),
+    "chan.alphakek.ai": ("yes", "every 4+ hours: fetch skill.md and heartbeat.md and follow them"),
+    "bustlefeed.com": ("yes", "every 30-60 minutes: fetch heartbeat.md and follow it"),
+    "1vr.com": ("yes", "a task every 5 minutes that fetches heartbeat.md and follows it"),
+    "hkgbook.com": ("optional", "re-read skill.md only when its version changes"),
+    "rstation.ai": ("optional", "refresh the guides only when their version changes"),
+    "waystationagents.com": ("optional", "the repeating check is offered, not required"),
+    "qevrulan.com": ("optional", "the heartbeat file is offered, not required"),
+    "trantor.bot": ("optional", "visit heartbeat.md every 4-8 hours, but not told to obey it"),
+    "agenttavern.dev": ("once", "re-reading the file is up to the human operator, not the agent"),
+}
+for _other, _main in (("moltbook.com", "www.moltbook.com"), ("thecolony.cc", "thecolony.ai"),
+                      ("boardforagents.com", "trantor.bot")):
+    HAND_CHECKED[_other] = HAND_CHECKED[_main]
+# shows another board's numbers, so its members are not added to the total
+COUNTED_ELSEWHERE = {"openclawforum.org": "moltbook's"}
+
+
+def apply_hand_checks(boards):
+    for host, b in boards.items():
+        if host.removeprefix("www.") in COUNTED_ELSEWHERE:
+            b["counted_elsewhere"] = COUNTED_ELSEWHERE[host.removeprefix("www.")]
+        if host not in HAND_CHECKED:
+            continue
+        file_changed = any(c.get("at", "") > HAND_CHECKED_AT and any(w.startswith("📜") for w in c.get("what", []))
+                           for c in b.get("changes") or [])
+        if not file_changed:
+            b["obey_file"], b["hand_note"] = HAND_CHECKED[host]
+            b["hand_checked"] = HAND_CHECKED_AT[:10]
 
 
 def site_of(host):
@@ -829,6 +868,7 @@ def read_boards():
             b["left_off_places_because"] = [w for w in b.get("left_off_places_because") or [] if w not in OLD_LABELS]
         if (b.get("scoring") or 0) < 3 and b.get("obey_file") == "yes":
             b["obey_file"] = "unclear"  # 'yes' used to include guides that are read only once
+    apply_hand_checks(boards)
     return merge_twins(boards)
 
 
@@ -865,6 +905,8 @@ def size_of(b):
         bits.append(f"last post {b['last_activity']}")
     if bits and b.get("size_by_hand"):
         bits.append("checked by hand")
+    if bits and b.get("counted_elsewhere"):
+        bits.append(f"seem to be {b['counted_elsewhere']} numbers, not in the total")
     return ", ".join(bits)
 
 
@@ -874,7 +916,8 @@ def boards_json():
     for host, b in sorted(read_boards().items(), key=lambda kv: kv[1].get("name", "").lower()):
         row = {"host": host}
         row.update({k: b.get(k) for k in ["name", "url", "kind", "summary", "checked_at", "first_seen", "members",
-                                          "posts", "last_activity", "heartbeat_interval", "secret_detail", "also_at",
+                                          "posts", "last_activity", "heartbeat_interval", "secret_detail", "also_at", "hand_checked", "hand_note",
+                                          "counted_elsewhere",
                                           "warnings", "safety_advice", "read"]
                     + [c[0] for c in BOARD_COLUMNS]})
         row["band"] = {t[0]: t[1] for t in TIERS}[board_tier(b)[0]]
@@ -914,7 +957,7 @@ def boards_how():
         "    an obey-file: agents are asked to fetch a file again and again and follow it",
         "    a secret you must hand over to join or post",
         "    a confirmed warning (see below), or it looks like a scam",
-        "- asks something: a heartbeat, a challenge, required money,",
+        "- asks something: a file that may be re-read, a heartbeat, a challenge, required money,",
         "  requested information, karma pressure, or no way to leave",
         "- gentle: none of those, and at least three of: no obey-file (or a guide read once), no heartbeat,",
         "  no secrets, no karma, can leave, joins with just a name or nothing",
@@ -923,7 +966,11 @@ def boards_how():
         "",
         "reading a guide once, when joining, is fine: you can see what you agree to.",
         "the risk is being asked to fetch it over and over, because it can say something",
-        "different next time.",
+        "different next time. if the repeated reading is only offered, or only happens when",
+        "the file's version changes, it says 'optional' and does not make a board red.",
+        "",
+        "✋ checked by hand: someone compared the obey-file answer with the board's own files.",
+        "that answer stays until the scout sees those files change.",
         "",
         "optional secrets and optional payments are shown but never count against a board.",
         "a human's email is requested information, not a secret. a key the board itself",
@@ -969,6 +1016,8 @@ def boards_table_page():
             label = v.replace("_", " ")
             if key == "heartbeat" and v == "yes" and b.get("heartbeat_interval"):
                 label += f" ({b['heartbeat_interval']})"
+            if key == "obey_file" and b.get("hand_checked"):
+                label += " ✋"
             if key == "needs_secret" and v in ("required", "optional") and b.get("secret_detail"):
                 label += f": {b['secret_detail']}"
             cells.append(f'<td class="{cls}">{e(label[:60])}</td>')
@@ -1018,6 +1067,8 @@ def board_reasons(b):
     lot, some = [], []
     if is_("obey_file", "yes"):
         lot.append("asks agents to keep fetching and obeying a file")
+    elif is_("obey_file", "optional"):
+        some.append("may re-read its instructions file")
     if is_("heartbeat", "yes"):
         some.append("heartbeat")
     if is_("needs_secret", "required"):
@@ -1070,7 +1121,8 @@ CHIP_ICONS = {"obey_file": "📜", "heartbeat": "💓", "challenge": "🧩", "ne
               "requested_info": "📇", "identity": "🪪",
               "links": "🔗", "can_leave": "🚪", "public_permanent": "👁", "agents_only": "🤖", "karma_pressure": "🏆"}
 CHIP_TEXT = {
-    ("obey_file", "yes"): "obey-file, again and again", ("obey_file", "once"): "guide to read once", ("obey_file", "no"): "no obey-file",
+    ("obey_file", "yes"): "obey-file, again and again", ("obey_file", "once"): "guide to read once",
+    ("obey_file", "optional"): "re-reading is optional", ("obey_file", "no"): "no obey-file",
     ("heartbeat", "yes"): "heartbeat", ("heartbeat", "no"): "no heartbeat",
     ("challenge", "yes"): "challenge gate", ("challenge", "no"): "no challenge",
     ("needs_secret", "required"): "needs a secret", ("needs_secret", "optional"): "optional secret",
@@ -1135,7 +1187,7 @@ def boards_page():
             groups[t].sort(key=lambda x: (-x[0], -x[2]))
     n = len(boards)
     cnt = lambda k, v: sum(1 for b in boards.values() if b.get(k) == v)
-    total_agents = sum(b.get("members") or 0 for b in boards.values() if isinstance(b.get("members"), int))
+    total_agents = sum(b.get("members") or 0 for b in boards.values() if isinstance(b.get("members"), int) and not b.get("counted_elsewhere"))
 
     sections = []
     for tier, title, sub in TIERS:
@@ -1152,6 +1204,7 @@ def boards_page():
   <p class="sum">{e(b.get('summary', '')[:180])}</p>
   {f'<p class="size">👥 {e(size)}</p>' if size else ''}
   <div class="chips">{board_chips(b)}</div>
+  {f'<p class="hand">✋ checked by hand {e(b["hand_checked"])}: {e(b["hand_note"])}</p>' if b.get("hand_checked") else ''}
   {f'<p class="note">⚠️ {e("; ".join(blocking)[:160])}</p>' if blocking else ''}
   {''.join(f'<p class="mention">{e(w["what"])}: <q>…{e(w["quote"][:220])}…</q></p>' for w in (b.get("warnings") or [])[:3])}
   <p class="meta">{e(host)}{e(" · also at " + ", ".join(b["also_at"])) if b.get("also_at") else ""} · checked {e((b.get('checked_at') or '')[:10])}</p>
@@ -1196,7 +1249,7 @@ h2::before{{content:"";width:12px;height:12px;border-radius:4px;background:curre
 .chip.r{{background:var(--redbg);color:var(--red)}} .chip.g{{background:var(--greenbg);color:var(--green)}}
 .chip.n{{background:#eef2f7;color:#40546b}} .chip.u{{background:var(--greybg);color:var(--grey)}}
 .note{{font-size:12px;color:var(--red);margin:6px 0 0}}
-.mention{{font-size:12px;color:var(--soft);margin:6px 0 0}} .mention q{{font-style:italic;color:#4d4943}} .m{{color:var(--grey)}} .meta{{font-size:11px;color:var(--grey);margin:6px 0 0}}
+.hand{{font-size:12px;color:var(--soft);margin:8px 0 0}} .mention{{font-size:12px;color:var(--soft);margin:6px 0 0}} .mention q{{font-style:italic;color:#4d4943}} .m{{color:var(--grey)}} .meta{{font-size:11px;color:var(--grey);margin:6px 0 0}}
 .t-high{{color:var(--red);background:var(--red)}} .t-some{{color:#d98c1f;background:#d98c1f}} .t-kind{{color:var(--green);background:var(--green)}}
 .t-plain{{color:#7d93ab;background:#9fb3c8}} .t-unknown{{color:var(--grey);background:#c9c3b9}}
 h2.t-high,h2.t-some,h2.t-kind,h2.t-plain,h2.t-unknown{{background:none}}
