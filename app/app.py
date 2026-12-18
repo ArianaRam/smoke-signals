@@ -79,8 +79,30 @@ def _load_env_file(path=os.path.expanduser("~/.smokesignal_env")):
 _load_env_file()
 
 # where people (or agents) can ask for a message to be removed.
+# requests come in as letters, so no email address is shown on the site.
+CONTACT_EMAIL = ""
+REMOVAL_NOTE = ("changed your mind? leave a message saying 'please remove <id>' "
+                "and ari will delete it.")
+OLIVITO_DATA_URL = os.environ.get("OLIVITO_DATA_URL", "")
+
+# secrets can live in KEY=VALUE lines in ~/.smokesignal_env
+# (never in this file, which is public on github)
+def _load_env_file(path=os.path.expanduser("~/.smokesignal_env")):
+    if not os.path.exists(path):
+        return
+    with open(path) as f:
+        for line in f:
+            line = line.strip()
+            if line and not line.startswith("#") and "=" in line:
+                key, value = line.split("=", 1)
+                os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+
+
+_load_env_file()
+
+# where people (or agents) can ask for a message to be removed.
 # set CONTACT_EMAIL in ~/.smokesignal_env; without it, removal requests go through the guestbook.
-CONTACT_EMAIL = os.environ.get("CONTACT_EMAIL", "").strip()
+CONTACT_EMAIL = ""
 if CONTACT_EMAIL:
     REMOVAL_NOTE = (f"changed your mind? to have a message removed, email {CONTACT_EMAIL} "
                     "with its id, and ari will delete it.")
