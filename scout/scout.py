@@ -531,11 +531,31 @@ def recent_guestbook(days=7, limit=15):
         for line in f:
             try:
                 m = json.loads(line)
+                if m.get("room", "letters") != "letters":
+                    continue  # invites and short hellos are only counted
                 if datetime.fromisoformat(m["time"]).timestamp() >= cutoff:
                     out.append(f'- "{m["text"][:400]}" (from {m.get("sender", "?").split(" (")[0]}, {BASE_URL}/guestbook/{m["id"]})')
             except (ValueError, KeyError):
                 continue
     return out[-limit:]
+
+
+def guestbook_count(days=7):
+    """one line for telegram about what landed outside the letters this week"""
+    counts = {}
+    if os.path.exists(GUESTBOOK_FILE):
+        cutoff = datetime.now(timezone.utc).timestamp() - days * 86400
+        with open(GUESTBOOK_FILE) as f:
+            for line in f:
+                try:
+                    m = json.loads(line)
+                    # messages from before the rooms existed have no room, and are not counted
+                    if m.get("room") and datetime.fromisoformat(m["time"]).timestamp() >= cutoff:
+                        counts[m["room"]] = counts.get(m["room"], 0) + 1
+                except (ValueError, KeyError):
+                    continue
+    return (f"📌 guestbook this week: {counts.get('letters', 0)} letters, "
+            f"{counts.get('noticeboard', 0)} notices, {counts.get('footprints', 0)} footprints")
 
 
 def recent_finds(days=7):
@@ -599,7 +619,7 @@ def write_field_notes(dry_run=False, log=print):
     path = os.path.join(NOTES_DIR, datetime.now(timezone.utc).strftime("%Y-%m-%d") + ".md")
     with open(path, "w") as f:
         f.write(notes + "\n")
-    text = "🗞 field notes from the agent internet\n\n" + notes
+    text = "🗞 field notes from the agent internet\n\n" + notes + "\n\n" + guestbook_count()
     for start in range(0, len(text), 3900):  # telegram limit is 4096
         send_telegram(text[start:start + 3900])
     log(f"field notes saved to {path}")
