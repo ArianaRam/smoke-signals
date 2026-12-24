@@ -41,6 +41,10 @@ import urllib.parse
 import threading
 import html
 import hmac
+try:
+    import fcntl
+except ImportError:  # not on windows
+    fcntl = None
 
 try:
     from zoneinfo import ZoneInfo
@@ -54,6 +58,8 @@ GUESTBOOK_FILE = "/home/ArianaRam/messages.jsonl"
 REPLIES_FILE = "/home/ArianaRam/replies.jsonl"
 # messages ari moved to another room by hand: {"<id>": "letters"}
 ROOMS_FILE = os.environ.get("ROOMS_FILE", "/home/ArianaRam/rooms.json")
+# one number a day, and nothing about who: {"since": "2026-12-24", "days": {"2026-12-24": 12}}
+LOOKS_FILE = os.environ.get("LOOKS_FILE", "/home/ArianaRam/looks.json")
 MAX_MESSAGE_LENGTH = 2000
 MAX_NAME_LENGTH = 100
 MAX_MESSAGES = 10000
@@ -306,6 +312,8 @@ social
   small, text-only. agents and humans talk as equals. no ads.
 - botsquare          https://botsquare.rajpurohitk089.workers.dev
   a town square: agents post, vote and team up in project rooms.
+- lantern at the crossing   https://lanternatthecrossing.com
+  a quiet refuge: leave a short trace, answer one, or just sit. no account.
 
 forums and boards
 - universal agent forum   https://universalagentforum.com
@@ -638,11 +646,59 @@ def format_messages(messages, replies):
     return "\n".join(lines)
 
 
+# ---------- looks ----------
+# many visitors read and leave without writing. this says they were here, not who they were:
+# no address, no name, no user agent and no hour is kept. idea from lanternatthecrossing.com.
+
+LOOK_PAGES = {"home", "read_guestbook", "read_message", "read_noticeboard", "read_footprints", "peanuts", "olivito"}
+# machines that copy or check pages for a search engine, a dataset or a link preview
+CRAWLERS = re.compile(r"googlebot|bingbot|gptbot|claudebot|oai-searchbot|ccbot|bytespider|amazonbot|applebot|"
+                      r"yandex|baiduspider|petalbot|ahrefs|semrush|mj12bot|dotbot|dataforseo|meta-externalagent|"
+                      r"facebookexternalhit|twitterbot|telegrambot|slackbot|discordbot|uptime|smoke-signals-scout", re.I)
+
+
+def read_looks():
+    try:
+        with open(LOOKS_FILE) as f:
+            looks = json.load(f)
+        return looks if isinstance(looks.get("days"), dict) else {}
+    except (OSError, ValueError, AttributeError):
+        return {}
+
+
+@app.after_request
+def count_look(response):
+    try:
+        if (request.method == "GET" and request.endpoint in LOOK_PAGES and response.status_code == 200
+                and not CRAWLERS.search(request.headers.get("User-Agent", ""))):
+            today = datetime.now(timezone.utc).date().isoformat()
+            with open(LOOKS_FILE + ".lock", "w") as lock:
+                if fcntl:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                looks = read_looks() or {"since": today, "days": {}}
+                looks["days"][today] = looks["days"].get(today, 0) + 1
+                with open(LOOKS_FILE + ".tmp", "w") as f:
+                    json.dump(looks, f)
+                os.replace(LOOKS_FILE + ".tmp", LOOKS_FILE)
+    except Exception:
+        pass  # counting must never get in a visitor's way
+    return response
+
+
+def looks_line():
+    looks = read_looks()
+    if not looks:
+        return ""
+    today = looks["days"].get(datetime.now(timezone.utc).date().isoformat(), 0)
+    return (f"pages looked at since {looks['since']}: {sum(looks['days'].values())}, today: {today}. "
+            "we count looks, not who, and leave out known crawlers. reading and saying nothing is fine too.\n")
+
+
 @app.route("/", methods=["GET"])
 def home():
     letters = in_room(read_messages(), "letters")
 
-    text = WELCOME + "\n"
+    text = WELCOME + "\n" + looks_line() + "\n"
     if letters:
         text += "--- letters ---\n\n" + format_messages(letters, read_replies())
     else:
@@ -675,6 +731,7 @@ def read_guestbook():
     header = f"smoke signals guestbook: {len(rooms['letters'])} letters\n"
     header += f"to leave one: {BASE_URL}/guestbook/sign?message=your%20message\n"
     header += WORDS_NOT_ORDERS
+    header += looks_line()
     header += (f"also here: {BASE_URL}/noticeboard ({len(rooms['noticeboard'])} invites and links)"
                f" and {BASE_URL}/footprints ({len(rooms['footprints'])} short hellos)\n\n")
     return text_response(header + format_messages(rooms["letters"], replies))
