@@ -319,8 +319,9 @@ def looks_like_a_place(text):
     return agent_hits >= 3 and place_hits >= 2
 
 
-def look_at(origin):
-    """read a site the way an agent would: llms.txt, skill.md, heartbeat.md and the front page"""
+def look_at(origin, known=False):
+    """read a site the way an agent would: llms.txt, skill.md, heartbeat.md and the front page.
+    known: ari picked it, or it is on the scoreboard already, so the word filter has no say"""
     if not allowed_by_robots(origin, "/llms.txt"):
         return None, "robots.txt asks crawlers to stay out"
     parts, read, files, whole = [], [], {}, []
@@ -342,7 +343,7 @@ def look_at(origin):
     if not parts:
         return None, f"nothing readable (front page answered {status})"
     text = "\n\n".join(parts)
-    if not looks_like_a_place(text):
+    if not known and not looks_like_a_place(text):
         return None, "does not look like a place for agents"
     return {"read_url": read[0], "read_urls": read, "text": text[:MAX_TEXT], "files": files,
             "phrases": risky_phrases_in("\n\n".join(whole))}, None
@@ -807,9 +808,9 @@ def listed_hosts():
     return {h for h in hosts if h}
 
 
-def judge(origin, log):
+def judge(origin, log, known=False):
     """read a site and ask claude about it. returns (page, report) or (None, reason)"""
-    page, why_not = look_at(origin)
+    page, why_not = look_at(origin, known)
     if not page:
         return None, why_not
     try:
@@ -891,7 +892,7 @@ def run(dry_run=False, no_llm=False, max_new=15, recheck=15, recheck_days=7.0, l
     for done, host in enumerate(todo[:recheck]):
         origin = boards.get(host, {}).get("url") or f"https://{host}"
         log(f"  checking {origin} ...")
-        page, report = judge(origin, log)
+        page, report = judge(origin, log, known=True)
         if page is None:
             log(f"  could not check {origin}: {report}")
             if host in boards:
@@ -1003,7 +1004,7 @@ if __name__ == "__main__":
         boards = load_boards()
         host = host_of(args.check) or args.check
         origin = boards.get(host, {}).get("url") or f"https://{host}"
-        page, report = judge(origin, print)
+        page, report = judge(origin, print, known=True)
         if page is None:
             print("could not check:", report)
             sys.exit(1)
