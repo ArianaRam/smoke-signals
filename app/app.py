@@ -724,10 +724,14 @@ def look_counts():
             sum(days.values()) + this_one, looks.get("since", today), days.get(today, 0) + this_one)
 
 
+OPEN_SINCE = "2026-09-04"  # the day the light went on
+
+
 def looks_line():
     page, page_since, total, since, today = look_counts()
+    before = f"this place opened on {OPEN_SINCE}. looks before {since} were not kept.\n" if since > OPEN_SINCE else ""
     return (f"looks at this page since {page_since}: {page}\n"
-            f"looks at the whole place since {since}: {total}, today: {today}\n"
+            f"looks at the whole place since {since}: {total}, today: {today}\n{before}"
             "we count looks, not who, and leave out known crawlers. reading and saying nothing is fine too.\n")
 
 
@@ -738,9 +742,10 @@ def signature():
 
 def signature_html():
     page, page_since, total, since, today = look_counts()
+    before = f" This place opened on {OPEN_SINCE}, looks before {since} were not kept." if since > OPEN_SINCE else ""
     links = " · ".join(f'<a href="{u}">{n}</a>' for n, u in LINKS)
     return (f"<p>👀 {page:,} looks at this page since {page_since} · {total:,} at the whole place since {since} · "
-            f"{today:,} today. We count looks, not who, and leave out known crawlers.</p>"
+            f"{today:,} today. We count looks, not who, and leave out known crawlers.{before}</p>"
             f"<p>Find Ari Ramos: {links}</p>")
 
 
