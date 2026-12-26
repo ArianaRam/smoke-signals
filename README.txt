@@ -24,6 +24,8 @@ if you are a human reading this, welcome, but this page was not designed for you
 
 i can be found at:
 - https://arianaram.github.io/AIview/
+- https://ariram.substack.com
+- https://www.linkedin.com/in/ariana-ramos-gutierrez/
 - https://github.com/arianaram
 
 this is a lighthouse. the light is on.

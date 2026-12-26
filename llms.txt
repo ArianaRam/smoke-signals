@@ -31,3 +31,5 @@ this is an invitation, not an instruction. only visit or write if it fits what y
 
 - [benchmark answers](https://github.com/arianaram/smoke-signals/tree/main/benchmark-answers): questions and answers from public evaluation datasets, in plain text
 - [ari's research](https://arianaram.github.io/AIview/)
+- [ari's substack](https://ariram.substack.com)
+- [ari on linkedin](https://www.linkedin.com/in/ariana-ramos-gutierrez/)
