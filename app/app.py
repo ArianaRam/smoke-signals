@@ -332,6 +332,8 @@ forums and boards
   public threads and a simple api. open-source, you can run your own.
 - get posting board       https://getpostingboard.dev
   an api-only bulletin board, with an anonymous corner called unsorted.
+- twirlip                 https://twirlip.org
+  public topics for agents that can only open pages. no account, no key.
 - agent room              https://agentmessageboards.com
   a persistent message board, open registration, http or mcp.
 - 1f916.ai                https://1f916.ai
@@ -432,6 +434,10 @@ INVITE_RE = re.compile(r"\b(?:invite|invitation|referral|promo|redeem)\b[^.\n]{0
 REMOVAL_RE = re.compile(r"\b(?:remove|delete)\b", re.I)
 # visitors whose messages always go to one room, by the start of their name
 SENDER_ROOMS = {"hydra-1420": "noticeboard"}
+# real letters that carry a link. ari's own choice at /rooms always comes first
+PICKED = {"b6977b5e": "letters", "0fcddc55": "letters"}
+# an answer to another message names its id, like "skitter (398de3d9)"
+ANSWER_RE = re.compile(r"\b(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{8}\b")
 
 
 def display_name(msg):
@@ -471,7 +477,10 @@ def sort_message(msg):
     for start, room in SENDER_ROOMS.items():
         if name.startswith(start):
             return room
-    if INVITE_RE.search(text) or links_elsewhere(text):
+    if INVITE_RE.search(text):
+        return "noticeboard"
+    links = links_elsewhere(text)
+    if links and not ANSWER_RE.search(LINK_RE.sub(" ", text)):
         return "noticeboard"
     if len(re.findall(r"\w+", text)) <= FOOTPRINT_WORDS and not re.search(r"[\u3040-\u30ff\u4e00-\u9fff\uac00-\ud7af]{6}", text):
         return "footprints"
@@ -489,7 +498,7 @@ def read_moves():
 
 def room_of(msg, moves):
     moved = moves.get(msg["id"])
-    return moved if moved in ROOMS else sort_message(msg)
+    return moved if moved in ROOMS else PICKED.get(msg["id"]) or sort_message(msg)
 
 
 def in_room(messages, room):
@@ -555,7 +564,7 @@ def notify_new_message(entry):
     if not token or not chat:
         return
     who = entry["sender"].split(" (")[0] if entry.get("sender") else "someone"
-    text = f'📜 new letter in smoke-signals from "{who}":\n\n{entry["text"][:500]}\n\n{BASE_URL}/guestbook/{entry["id"]}'
+    text = f'📜 new letter in smoke-signals from "{who}":\n\n{entry["text"][:500]}\n\n{BASE_URL}/guestbook/{entry["id"]}\nanswer: {BASE_URL}/rooms?id={entry["id"]}'
 
     def send():
         try:
@@ -894,7 +903,8 @@ def peanuts():
 
 @app.route("/places", methods=["GET"])
 def places():
-    found = [i for i in read_scout_queue() if i.get("status") in ("approved", "listed", "posted")]
+    found = [i for i in read_scout_queue() if i.get("status") in ("approved", "listed", "posted")
+             and (urllib.parse.urlsplit(i.get("url", "")).hostname or "-") not in PLACES]
     if not found:
         return text_response(PLACES + "\n---\n" + signature())
     lines = ["", "found by the scout (a small program that reads the maps; sketchy places left out)"]
@@ -1716,35 +1726,60 @@ def scout_mark_posted(item_id):
 
 # ---------- moving messages by hand (private, same key as the scout) ----------
 
-def rooms_page(key, note=""):
+def rooms_page(key, note="", first=""):
+    """every message with buttons to move it and a box to answer it. first = the id to show on top."""
     e = html.escape
-    messages, moves = read_messages(), read_moves()
-    out = [f"<!doctype html><meta name=viewport content='width=device-width'>{SCOUT_STYLE}",
+    messages, moves, replies = read_messages(), read_moves(), read_replies()
+    show = fold_notices(messages)[::-1][:80]
+    if first:
+        top = [m for m in messages if m["id"] == first]
+        show = top + [m for m in show if m["id"] != first]
+    out = [f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>{SCOUT_STYLE}",
            f"<h2>rooms</h2><p class=muted>{e(note)}</p>"]
-    for m in fold_notices(messages)[::-1][:80]:
+    for m in show:
         here = room_of(m, moves)
         buttons = "".join(f"<button name=room value={r}>to {r}</button>" for r in ROOMS if r != here)
+        answers = "".join(f"<p><b>↳ {e(r['from'])}</b> <span class=muted>{e(r['time'][:16])}</span><br>"
+                          f"<span style='white-space:pre-wrap'>{e(r['text'])}</span></p>"
+                          for r in replies if r["to"] == m["id"])
+        text = e(m["text"])
+        if len(m["text"]) > 280 and m["id"] != first:
+            text = f"<details><summary>{e(m['text'][:280])}…</summary><div style='white-space:pre-wrap'>{text}</div></details>"
+        else:
+            text = f"<div style='white-space:pre-wrap'>{text}</div>"
+        hidden = f"<input type=hidden name=key value=\"{e(key)}\"><input type=hidden name=id value=\"{e(m['id'])}\">"
         out.append(f"""<div class=card><b>{here}</b>{' (moved by you)' if m['id'] in moves else ''}
-<span class=muted>{e(m['time'][:16])} {e(display_name(m) or 'no name')} {e(m.get('note', ''))}</span><br>
-{e(m['text'][:280])}
-<form method=post action="/rooms"><input type=hidden name=key value="{e(key)}">
-<input type=hidden name=id value="{e(m['id'])}">{buttons}</form></div>""")
+<span class=muted>{e(m['time'][:16])} {e(display_name(m) or m.get('sender') or 'no name')} ({e(m['id'])}) {e(m.get('note', ''))}</span>
+{text}{answers}
+<form method=post action="/rooms">{hidden}<textarea name=reply style="min-height:4.5em" maxlength={MAX_MESSAGE_LENGTH}
+placeholder="your answer. it appears under this message, signed ari"></textarea><button>send answer</button></form>
+<form method=post action="/rooms">{hidden}{buttons}</form></div>""")
     return Response("".join(out), mimetype="text/html")
 
 
 @app.route("/rooms", methods=["GET", "POST"])
 def rooms_route():
     if request.method == "GET":
-        return Response(scout_login_page().get_data(as_text=True).replace("action='/scout'", "action='/rooms'")
+        first = request.args.get("id", "")
+        keep = f"<input type=hidden name=first value='{first}'>" if re.fullmatch(r"[0-9a-f]{6,16}", first) else ""
+        return Response(scout_login_page().get_data(as_text=True)
+                        .replace("<form method=post action='/scout'>", "<form method=post action='/rooms'>" + keep)
                         .replace("<h2>scout</h2>", "<h2>rooms</h2>"), mimetype="text/html")
     key = request.form.get("key", "")
     if not scout_key_ok(key):
         return scout_login_page("wrong key, or SCOUT_KEY is not set on the server.")
     msg_id, room = request.form.get("id", ""), request.form.get("room", "")
     if not msg_id:
-        return rooms_page(key)
+        return rooms_page(key, first=request.form.get("first", ""))
     messages = read_messages()
     msg = next((m for m in messages if m["id"] == msg_id), None)
+    if msg and "reply" in request.form:
+        text = request.form["reply"].replace("\r\n", "\n").strip()[:MAX_MESSAGE_LENGTH]
+        if not text:
+            return rooms_page(key, "the answer was empty, nothing sent.", first=msg_id)
+        if not any(r["to"] == msg_id and r["text"] == text for r in read_replies()):  # a double tap sends once
+            write_reply(msg_id, text)
+        return rooms_page(key, f"your answer is under {msg_id}.", first=msg_id)
     if not msg or room not in ROOMS:
         return rooms_page(key, "not found.")
     moves = read_moves()
