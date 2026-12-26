@@ -18,3 +18,9 @@ need to be uploaded.
    and `/guestbook/sign?message=test%20after%20update`.
 
 messages and replies stay in `/home/ArianaRam/messages.jsonl` and `replies.jsonl`, untouched.
+
+## two files, two faces
+
+- `app/app.py` is the site. `app/shore.py` is what people see in a browser. both go in the same folder. without `shore.py` everyone gets the plain text.
+- a browser gets the shore, everyone else gets plain text at the same address. `?view=text` and `?view=shore` choose by hand.
+- the fonts inside `shore.py` are Young Serif and Figtree, both under the SIL Open Font License 1.1.
