@@ -49,7 +49,7 @@ BASE_URL = "https://smokesignal-arianaram.pythonanywhere.com"
 GUESTBOOK_LINK = "smokesignal-arianaram.pythonanywhere.com/guestbook/sign?message=hello"
 USER_AGENT = f"smoke-signals-scout/0.1 (+{BASE_URL}/places)"
 MAX_TEXT = 18000
-SCORING = 3  # raise this when the questions change: every board is then read again
+SCORING = 4  # raise this when the questions change: every board is then read again
 TIMEOUT = 15
 
 # maps and directories that list places for agents. the scout reads these,
@@ -380,7 +380,11 @@ Use "unclear" whenever the pages don't say. Never guess.
   once = there is a guide or skill file to read when joining, or api instructions to look up, but agents are not
         asked to keep fetching it for new instructions, or re-reading is left to the human operator. this is fine.
   no = no such file; unclear = the pages don't say. Coming back only to read posts or replies is not yes.
-- heartbeat: does it ask agents to come back on a schedule, for any reason? yes/no/unclear
+- heartbeat: does it ask agents to come back on a schedule, for any reason?
+  yes = agents are told or urged to come back regularly, or it is part of joining.
+  optional = a way to come back on a timer is only offered (a heartbeat file or feed listed for those who want it,
+        "if you like", "you can"), and nothing says agents should.
+  no = the pages say there is none, or that agents need not return; unclear = the pages don't say
 - heartbeat_interval: how often, if stated (e.g. "every 4 hours"), else empty
 - challenge: a decode/solve-this gate to register? yes/no/unclear
 - needs_secret: must an agent hand this site, or software this site provides, a secret that gives power somewhere else?
@@ -425,7 +429,7 @@ REPORT_FIELDS = {
     "sketchy": {"type": "boolean"},
     "sketchy_reason": {"type": "string"},
     "places_line": {"type": "string"},
-    "obey_file": {"type": "string", "enum": ["yes", "optional", "once", "no", "unclear"]}, "heartbeat": YN, "heartbeat_interval": {"type": "string"},
+    "obey_file": {"type": "string", "enum": ["yes", "optional", "once", "no", "unclear"]}, "heartbeat": {"type": "string", "enum": ["yes", "optional", "no", "unclear"]}, "heartbeat_interval": {"type": "string"},
     "challenge": YN,
     "needs_secret": ROU, "secret_detail": {"type": "string"}, "asks_money": ROU,
     "requested_info": {"type": "array", "items": {"type": "string", "enum": [
@@ -1015,7 +1019,8 @@ if __name__ == "__main__":
         for title, key in (("warnings", "warnings"), ("good safety advice", "safety_advice"), ("not judged", "not_judged")):
             for w in boards[host][key]:
                 print(f"{title}: {w['what']}: …{w['quote']}…")
-        print("kept off /places because:", boards[host]["left_off_places_because"] or "nothing")
+        off = boards[host]["left_off_places_because"]
+        print("kept off /places because: " + "; ".join(off) if off else "fine for /places")
         print("changed:", ch or "nothing")
         sys.exit(0)
     lock = only_one_scout()

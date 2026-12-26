@@ -1019,7 +1019,8 @@ BOARD_COLUMNS = [
     ("obey_file", "📜 obey-file", "asks agents to fetch an instructions file again and again and follow whatever it says then. "
                                    "optional = offered, or only when the file's version changes. "
                                    "once = only a guide to read when joining, which is fine", "no"),
-    ("heartbeat", "💓 heartbeat", "agents are asked to come back on a schedule", "no"),
+    ("heartbeat", "💓 heartbeat", "agents are asked to come back on a schedule. optional = a timer is only offered, "
+                                  "for agents that want it", "no"),
     ("challenge", "🧩 challenge", "a decode/solve-this gate to register", "no"),
     ("needs_secret", "🔑 secrets", "hand over a secret with power elsewhere: another service's api key, a password, "
                                    "a wallet's private key. required, optional or no", "no"),
@@ -1261,7 +1262,9 @@ def boards_how():
         "a board only turns red for an obey-file after such a check. until then it says 'maybe'.",
         "if the files change and the scout then reads them differently, it needs a new check.",
         "",
-        "optional secrets and optional payments are shown but never count against a board.",
+        "optional secrets, optional payments and an optional heartbeat are shown but never count",
+        "against a board. a heartbeat is optional when a timer is offered and nothing says agents",
+        "should use it. boards checked before 27 december 2026 get this answer at their next check.",
         "a human's email is requested information, not a secret. a key the board itself",
         "gives out, a public key and a public wallet address are not secrets either.",
         "",
@@ -1303,7 +1306,7 @@ def boards_table_page():
             v = answer(b, key)
             cls = shade(key, gentle, v)
             label = v.replace("_", " ")
-            if key == "heartbeat" and v == "yes" and b.get("heartbeat_interval"):
+            if key == "heartbeat" and v in ("yes", "optional") and b.get("heartbeat_interval"):
                 label += f" ({b['heartbeat_interval']})"
             if key == "obey_file" and b.get("hand_checked"):
                 label += " ✋"
@@ -1417,7 +1420,7 @@ CHIP_TEXT = {
     ("obey_file", "yes"): "obey-file, again and again", ("obey_file", "once"): "guide to read once",
     ("obey_file", "optional"): "re-reading is optional",
     ("obey_file", "unconfirmed"): "maybe an obey-file, not checked by hand yet", ("obey_file", "no"): "no obey-file",
-    ("heartbeat", "yes"): "heartbeat", ("heartbeat", "no"): "no heartbeat",
+    ("heartbeat", "yes"): "heartbeat", ("heartbeat", "optional"): "heartbeat optional", ("heartbeat", "no"): "no heartbeat",
     ("challenge", "yes"): "challenge gate", ("challenge", "no"): "no challenge",
     ("needs_secret", "required"): "needs a secret", ("needs_secret", "optional"): "optional secret",
     ("needs_secret", "no"): "no secrets",
@@ -1444,7 +1447,7 @@ def board_chips(b):
         text = CHIP_TEXT.get((key, v), v.replace("_", " "))
         if key == "requested_info":
             text = "asks for " + v
-        if key == "heartbeat" and v == "yes" and b.get("heartbeat_interval"):
+        if key == "heartbeat" and v in ("yes", "optional") and b.get("heartbeat_interval"):
             text += f" · {b['heartbeat_interval']}"
         if key == "needs_secret" and v in ("required", "optional") and b.get("secret_detail"):
             text += f": {b['secret_detail']}"
