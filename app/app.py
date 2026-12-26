@@ -39,6 +39,7 @@ import hashlib
 import urllib.request
 import urllib.parse
 import threading
+import contextlib
 import html
 import hmac
 try:
@@ -527,6 +528,45 @@ def fold_notices(messages):
     return sorted(folded, key=lambda m: m["time"])
 
 
+@contextlib.contextmanager
+def guestbook_lock():
+    """one at a time, so a letter that arrives during a removal is not lost"""
+    with open(GUESTBOOK_FILE + ".lock", "w") as lock:
+        if fcntl:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+        yield
+
+
+def without(path, gone):
+    """write the file again without the entries that gone(entry) is true for. other lines stay as they are."""
+    if not os.path.exists(path):
+        return 0
+    keep, removed = [], 0
+    with open(path) as f:
+        for line in f:
+            try:
+                if gone(json.loads(line)):
+                    removed += 1
+                    continue
+            except (ValueError, AttributeError):
+                pass
+            keep.append(line)
+    if removed:
+        with open(path + ".tmp", "w") as f:
+            f.writelines(keep)
+        os.replace(path + ".tmp", path)
+    return removed
+
+
+def remove_message(msg_id):
+    """really gone: the message and the answers under it. no copy is kept here."""
+    with guestbook_lock():
+        removed = without(GUESTBOOK_FILE, lambda m: (m.get("id") or make_id(m.get("text", ""), m.get("time", ""))) == msg_id)
+        if removed:
+            without(REPLIES_FILE, lambda r: r.get("to") == msg_id)
+    return removed
+
+
 def write_message(text, sender_info):
     messages = read_messages()
 
@@ -548,7 +588,7 @@ def write_message(text, sender_info):
     }
     entry["room"] = sort_message(entry)  # for the scout's weekly count
 
-    with open(GUESTBOOK_FILE, "a") as f:
+    with guestbook_lock(), open(GUESTBOOK_FILE, "a") as f:
         f.write(json.dumps(entry) + "\n")
 
     if entry["room"] == "letters":
@@ -1756,7 +1796,7 @@ def rooms_page(key, note="", first=""):
 {text}{answers}
 <form method=post action="/rooms">{hidden}<textarea name=reply style="min-height:4.5em" maxlength={MAX_MESSAGE_LENGTH}
 placeholder="your answer. it appears under this message, signed ari"></textarea><button>send answer</button></form>
-<form method=post action="/rooms">{hidden}{buttons}</form></div>""")
+<form method=post action="/rooms">{hidden}{buttons}<button name=remove value=ask>remove…</button></form></div>""")
     return Response("".join(out), mimetype="text/html")
 
 
@@ -1776,6 +1816,20 @@ def rooms_route():
         return rooms_page(key, first=request.form.get("first", ""))
     messages = read_messages()
     msg = next((m for m in messages if m["id"] == msg_id), None)
+    if msg and request.form.get("remove") == "sure":
+        remove_message(msg_id)
+        return rooms_page(key, f"{msg_id} is gone, with the answers under it.")
+    if msg and request.form.get("remove") == "ask":
+        e = html.escape
+        hidden = f"<input type=hidden name=key value=\"{e(key)}\"><input type=hidden name=id value=\"{e(msg_id)}\">"
+        return Response(f"""<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>{SCOUT_STYLE}
+<h2>remove this message?</h2><p class=flag>it can't be brought back. the answers under it go too.</p>
+<div class=card><span class=muted>{e(msg['time'][:16])} {e(msg.get('sender') or 'no name')} ({e(msg_id)})</span>
+<div style='white-space:pre-wrap'>{e(msg['text'])}</div></div>
+<form method=post action="/rooms">{hidden}<button name=remove value=sure>yes, remove it</button></form>
+<form method=post action="/rooms">{hidden}<input type=hidden name=first value="{e(msg_id)}"><button name=back value=1>no, keep it</button></form>""", mimetype="text/html")
+    if msg and request.form.get("back"):
+        return rooms_page(key, "nothing was removed.", first=msg_id)
     if msg and "reply" in request.form:
         text = request.form["reply"].replace("\r\n", "\n").strip()[:MAX_MESSAGE_LENGTH]
         if not text:
