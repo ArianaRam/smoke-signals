@@ -7,7 +7,8 @@ python3 check_pages.py      it writes nothing and is not counted as a look.
 import app as site
 
 PAGES = ["/", "/guestbook", "/guestbook?page=2", "/noticeboard", "/footprints", "/new", "/peanuts", "/flowers", "/flowers/high-sa", "/flowers/high-sa.png", "/places", "/now",
-         "/olivito", "/boards", "/boards?page=2", "/boards/table", "/boards/how", "/guestbook/sign", "/llms.txt"]
+         "/olivito", "/boards", "/boards?page=2", "/boards/table", "/boards/how", "/guestbook/sign", "/llms.txt",
+         "/found", "/found/answers", "/sitemap.xml", "/feed.xml", "/robots.txt", "/.well-known/agent.json"]
 
 
 def main():
