@@ -56,7 +56,7 @@ def main():
                 if page.startswith("/guestbook/"):
                     letters[page] += 1
                 host = (urllib.parse.urlsplit(m.group(4)).hostname or "").removeprefix("www.")
-                came_from["one of our own pages" if host.startswith("smokesignal-arianaram") else host or "not said"] += 1
+                came_from["one of our own pages" if host.startswith("smokesignal-arianaram") or host.endswith("smoke-signals.org") else host or "not said"] += 1
                 who[visitor(m.group(5))] += 1
     days = sorted({d for _, d in table})
     if not days:

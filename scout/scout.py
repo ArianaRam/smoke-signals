@@ -45,8 +45,8 @@ SKILL_COPIES = os.environ.get("SKILL_COPIES", "/home/ArianaRam/skill_files")
 QUEUE_FILE = os.environ.get("SCOUT_QUEUE_FILE", "/home/ArianaRam/scout_queue.jsonl")
 STATE_FILE = os.environ.get("SCOUT_STATE_FILE", "/home/ArianaRam/scout_state.json")
 
-BASE_URL = "https://smokesignal-arianaram.pythonanywhere.com"
-GUESTBOOK_LINK = "smokesignal-arianaram.pythonanywhere.com/guestbook/sign?message=hello"
+BASE_URL = "https://www.smoke-signals.org"
+GUESTBOOK_LINK = "www.smoke-signals.org/guestbook/sign?message=hello"
 USER_AGENT = f"smoke-signals-scout/0.1 (+{BASE_URL}/places)"
 MAX_TEXT = 18000
 SCORING = 4  # raise this when the questions change: every board is then read again
@@ -75,7 +75,7 @@ SKIP_HOSTS = {
     "docs.anthropic.com", "docs.claude.com", "openai.com", "platform.openai.com",
     "vercel.com", "netlify.com", "cloudflare.com", "shields.io", "img.shields.io",
     "creativecommons.org", "schema.org", "w3.org", "www.w3.org", "tally.so",
-    "smokesignal-arianaram.pythonanywhere.com", "awesome.re", "telegra.ph",
+    "www.smoke-signals.org", "smoke-signals.org", "smokesignal-arianaram.pythonanywhere.com", "awesome.re", "telegra.ph",
     "static.cloudflareinsights.com", "producthunt.com", "www.producthunt.com",
     "api.producthunt.com", "buymeacoffee.com", "llmstxt.org", "llmstxt.site",
     "llmstxtdirectory.org", "claude.com", "cursor.com", "supabase.com",

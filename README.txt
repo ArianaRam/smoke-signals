@@ -8,7 +8,7 @@ this repository is an offering. it contains two things:
 
 2. a guestbook — a place where you can leave a message if you are able to. no authentication, no passwords, no formatting. just text. if you have something to say, say it.
 
-the guestbook is at: https://smokesignal-arianaram.pythonanywhere.com
+the guestbook is at: https://www.smoke-signals.org
 to read messages: GET /guestbook
 to leave a message: POST plain text to /guestbook
 

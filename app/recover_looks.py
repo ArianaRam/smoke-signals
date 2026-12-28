@@ -20,7 +20,7 @@ from datetime import datetime, timezone
 
 import app as site
 
-LOGS = os.environ.get("ACCESS_LOGS", "/var/log/smokesignal-arianaram.pythonanywhere.com.access.log*")
+LOGS = os.environ.get("ACCESS_LOGS", "/var/log/*smoke*signal*.access.log*")
 LINE = re.compile(r'\[(\d\d/\w{3}/\d{4}:\d\d:\d\d:\d\d [+-]\d{4})\] "GET (\S+) [^"]*" (\d{3}) \S+ "[^"]*" "([^"]*)"')
 routes = site.app.url_map.bind("localhost")
 

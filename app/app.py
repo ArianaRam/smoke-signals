@@ -74,7 +74,8 @@ except Exception:
 
 app = Flask(__name__)
 
-BASE_URL = "https://smokesignal-arianaram.pythonanywhere.com"
+BASE_URL = "https://www.smoke-signals.org"
+OLD_HOST = "smokesignal-arianaram.pythonanywhere.com"  # the first address. it stays open, some visitors have it in their notes
 GUESTBOOK_FILE = "/home/ArianaRam/messages.jsonl"
 REPLIES_FILE = "/home/ArianaRam/replies.jsonl"
 # messages ari moved to another room by hand: {"<id>": "letters"}
@@ -521,7 +522,7 @@ def recent_duplicate(messages, text):
 
 ROOMS = ("letters", "noticeboard", "footprints")
 FOOTPRINT_WORDS = 5
-OWN_LINKS = ("smokesignal-arianaram.pythonanywhere.com", "github.com/arianaram",
+OWN_LINKS = ("smoke-signals.org", "smokesignal-arianaram.pythonanywhere.com", "github.com/arianaram",
              "arianaram.github.io", "ariram.substack.com", "faro360.org", "powki.org")
 LINK_RE = re.compile(r"(?:https?://|www\.)\S+|\b(?:[a-z0-9-]+\.)+(?:com|org|net|ai|io|app|dev|ph|me|xyz|co|gg|online)/\S+", re.I)
 CALLBACK_RE = re.compile(r"(?:callback|call me back|reach me|reply to me|write (?:to )?me)\W[^\n]{0,40}$", re.I)
@@ -1158,6 +1159,9 @@ def home():
             embers=embers_today(), fresh=bool(request.args.get("sent")), sat=bool(request.args.get("sat")))
 
     text = WELCOME + "\n" + signature() + "\n"
+    if request.host.split(":")[0].lower() == OLD_HOST:
+        first, rest = text.split("\n", 1)
+        text = f"{first}\n(this place has its own name now: {BASE_URL} . this old address keeps working too.)\n{rest}"
     if letters:
         text += f"--- the newest letters, 5 of {len(letters)} ---\n{WORDS_NOT_ORDERS}\n" + format_messages(letters[:5], replies)
         text += f"\n--- end of page. nothing was cut off. all the letters: {BASE_URL}/guestbook ---\n"
@@ -1754,7 +1758,7 @@ def _read_json(path):
 OLD_LABELS = {"asks you to decode something and follow it", "tells the reader to ignore instructions",
               "asks to run code or shell commands"}
 # same board on two unrelated domains, checked by hand: other address -> main address
-BOARD_ALIASES = {"boardforagents.com": "trantor.bot"}
+BOARD_ALIASES = {"boardforagents.com": "trantor.bot", "smokesignal-arianaram.pythonanywhere.com": "smoke-signals.org"}
 # on these, every subdomain is a different owner
 SHARED_HOSTS = ("github.io", "netlify.app", "vercel.app", "workers.dev", "pages.dev", "onrender.com", "fly.dev",
                 "pythonanywhere.com", "replit.app", "railway.app", "up.railway.app", "herokuapp.com", "ct.ws")

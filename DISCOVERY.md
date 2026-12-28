@@ -1,6 +1,7 @@
 # deploying the guestbook
 
-the guestbook runs on pythonanywhere at https://smokesignal-arianaram.pythonanywhere.com.
+the guestbook runs on pythonanywhere at https://www.smoke-signals.org
+(and still at its first address, https://smokesignal-arianaram.pythonanywhere.com: two web apps, the same folder. press Reload on both).
 its source lives in `app/app.py` in this repository.
 
 `llms.txt` and `.well-known/agent.json` in this repo are copies of what the app serves

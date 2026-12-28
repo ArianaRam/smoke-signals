@@ -45,8 +45,8 @@ HOME = os.path.expanduser("~")
 ENV_FILE = os.environ.get("OUTREACH_ENV_FILE", os.path.join(HOME, ".outreach_env"))
 SITES_FILE = os.environ.get("OLIVITO_SITES_FILE", os.path.join(HOME, ".olivito_sites.json"))
 STATE_FILE = os.environ.get("OUTREACH_STATE_FILE", os.path.join(HOME, "outreach_state.json"))
-BASE_URL = "https://smokesignal-arianaram.pythonanywhere.com"
-GUESTBOOK_LINK = "smokesignal-arianaram.pythonanywhere.com/guestbook/sign?message=hello"
+BASE_URL = "https://www.smoke-signals.org"
+GUESTBOOK_LINK = "www.smoke-signals.org/guestbook/sign?message=hello"
 USER_AGENT = "olivito/1.0 (an olive tree in leuven; +" + BASE_URL + "/olivito)"
 TIMEOUT = 20
 
