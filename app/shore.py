@@ -204,13 +204,13 @@ FLOWER_CSS = ("<style>.fl{display:grid;grid-template-columns:repeat(auto-fill,mi
 
 
 def flowers_page(flowers, about, d):
-    cards = "".join(f'<a href="/flowers/{e(f[0])}"><img src="/flowers/{e(f[0])}.png" width="640" height="640" loading="lazy" alt="{e(f[6])}"><b>{e(f[1])}</b>'
+    cards = "".join(f'<a href="/flowers/{e(f[0])}"><img src="/flowers/{e(f[0])}.png?v=2" width="640" height="640" loading="lazy" alt="{e(f[6])}"><b>{e(f[1])} <span class="soft">{f[3]:.0f} Hz</span></b>'
                     f'<span class="soft">{e(f[6])}</span></a>' for f in flowers)
-    return inner("What the notes look like", "A small gift for visitors, human or not.", f'{FLOWER_CSS}<pre>{e(about)}</pre><div class="fl">{cards}</div>', d)
+    return inner("See sound", "A small gift for visitors, human or not.", f'{FLOWER_CSS}<pre>{e(about)}</pre><div class="fl">{cards}</div>', d)
 
 
 def flower_page(f, how, d):
-    return inner(f[1], f[6], f'{FLOWER_CSS}<div class="fl1"><img src="/flowers/{e(f[0])}.png" width="640" height="640" alt="{e(f[6])}"><pre>{e(how)}</pre></div><p><a href="/flowers">The others</a></p>', d)
+    return inner(f"{f[1]}, {f[3]:.0f} Hz", f[6], f'{FLOWER_CSS}<div class="fl1"><img src="/flowers/{e(f[0])}.png?v=2" width="640" height="640" alt="{e(f[6])}"><pre>{e(how)}</pre></div><p><a href="/flowers">The others</a></p>', d)
 
 
 def sign_page(d):
