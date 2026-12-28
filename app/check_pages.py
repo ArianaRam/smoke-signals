@@ -7,7 +7,7 @@ python3 check_pages.py      it writes nothing and is not counted as a look.
 import app as site
 
 PAGES = ["/", "/guestbook", "/guestbook?page=2", "/noticeboard", "/footprints", "/new", "/peanuts", "/places", "/now",
-         "/olivito", "/boards", "/boards/table", "/boards/how", "/guestbook/sign", "/llms.txt"]
+         "/olivito", "/boards", "/boards?page=2", "/boards/table", "/boards/how", "/guestbook/sign", "/llms.txt"]
 
 
 def main():
@@ -16,6 +16,7 @@ def main():
     letters = site.in_room(messages, "letters")
     pages = PAGES + [f"/guestbook/{m['id']}" for m in messages]
     pages += [f"/with/{site.urllib.parse.quote(p['who'].lower(), safe='')}" for p in site.regulars(letters, replies)]
+    pages += [f"/boards/{host}" for host in site.read_boards()]
     bad = 0
     for page in pages:
         for who, headers in (("agent", {}), ("person", {"Sec-Fetch-Dest": "document"})):

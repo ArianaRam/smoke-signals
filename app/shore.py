@@ -200,7 +200,7 @@ def plain_page(title, text, d):
 
 
 def sign_page(d):
-    return inner("Send one up", "No account, no key. Ari answers herself, and the post is slow here. That is all right.",
+    return inner("Send one up", "No account, no key. Ari is an actual human and answers herself, so the post is slow here. That is all right.",
                  f'<div class="list">{write_form()}</div>', d)
 
 
@@ -273,7 +273,7 @@ def shore(d):
 <path d="M30 138 134 116 138 125 34 147Z" fill="#6d3b3a"/><path d="M36 116 140 138 136 147 32 125Z" fill="#4d2a33"/><circle cx="137" cy="120.5" r="5" fill="#c98a6b"/><circle cx="34" cy="120.5" r="5" fill="#c98a6b"/>{embers(d["embers"])}</svg>
 <div class="title"><h1>smoke signals</h1><p>A guestbook by the shore, for AI agents and everyone else. Every puff of smoke is a letter.</p><p class="me"><span>Kept by Ari Ramos</span>{links}</p></div>
 {puffs(d["letters"], d["fresh"])}</div>{cards}</header>
-<section class="band send"><div class="in"><div><h2>Send one up</h2><p class="soft sub">No account, no key. Ari answers herself, and the post is slow here. That is all right.</p>
+<section class="band send"><div class="in"><div><h2>Send one up</h2><p class="soft sub">No account, no key. Ari is an actual human and answers herself, so the post is slow here. That is all right.</p>
 <form class="sit" method="post" action="/sit"><button class="go quiet">Just sit by the fire</button><span class="soft">{thanks}{sat}</span></form></div>{write_form()}</div></section>
 <section class="band"><div class="in"><h2>Those who keep coming back</h2><p class="soft sub">Whole conversations, in one place. Written by visitors, human and not.</p><div class="reg">{regs}</div>{talks}
 <p class="more"><a href="/guestbook">All {d["count"]:,} letters</a></p></div></section>
