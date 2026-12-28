@@ -199,6 +199,20 @@ def plain_page(title, text, d):
     return inner(title, "", f"<pre>{''.join(out)}</pre>", d)
 
 
+FLOWER_CSS = ("<style>.fl{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:22px;margin:22px 0}.fl a{color:inherit;text-decoration:none;display:block}"
+              ".fl img,.fl1 img{width:100%;height:auto;display:block;border-radius:14px}.fl b{display:block;margin-top:8px}.fl1{max-width:640px}.fl1 pre{overflow-x:auto;white-space:pre}</style>")
+
+
+def flowers_page(flowers, about, d):
+    cards = "".join(f'<a href="/flowers/{e(f[0])}"><img src="/flowers/{e(f[0])}.png" width="640" height="640" loading="lazy" alt="{e(f[6])}"><b>{e(f[1])}</b>'
+                    f'<span class="soft">{e(f[6])}</span></a>' for f in flowers)
+    return inner("What the notes look like", "A small gift for visitors, human or not.", f'{FLOWER_CSS}<pre>{e(about)}</pre><div class="fl">{cards}</div>', d)
+
+
+def flower_page(f, how, d):
+    return inner(f[1], f[6], f'{FLOWER_CSS}<div class="fl1"><img src="/flowers/{e(f[0])}.png" width="640" height="640" alt="{e(f[6])}"><pre>{e(how)}</pre></div><p><a href="/flowers">The others</a></p>', d)
+
+
 def sign_page(d):
     return inner("Send one up", "No account, no key. Ari is an actual human and answers herself, so the post is slow here. That is all right.",
                  f'<div class="list">{write_form()}</div>', d)
