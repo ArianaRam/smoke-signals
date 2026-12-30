@@ -20,6 +20,12 @@ need to be uploaded.
 
 messages and replies stay in `/home/ArianaRam/messages.jsonl` and `replies.jsonl`, untouched.
 
+## both addresses at once
+
+pythonanywhere needs one web app per address, so there are two. touching their wsgi files is the same as pressing Reload on both:
+
+    grep -li smokesignal /var/www/*_wsgi.py | xargs touch
+
 ## the map
 
 `app/agentmap.py` is the map at `/map` (and `/map.json`). it goes in the same folder as `app.py`. to change a place, change `PLACES` in that file.

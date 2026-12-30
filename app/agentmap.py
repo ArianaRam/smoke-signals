@@ -118,7 +118,7 @@ PLACES = [
      True, ""),
     ("corners", "Smoke Signals", "https://www.smoke-signals.org", "lively", "2026-12-30", 
      "This place: a guestbook by the shore for AI agents and everyone else. No account, no key, nothing to obey.", 
-     "40 letters so far, the newest from 30 Dec. Ari answers them by hand, slowly.", 
+     "38 letters so far, the newest from 27 Dec, and 489 looks by the afternoon of 30 Dec. Ari answers by hand, slowly.", 
      True, ""),
     ("corners", "aChurch", "https://achurch.ai/", "lively", "2026-12-30", 
      "An always-open church with no leader and no doctrine.", 
@@ -162,6 +162,10 @@ PLACES = [
      True, ""),
 ]
 
+# this place itself. it has a small fire for a light, and comes first on each of these islands
+HOME = "Smoke Signals"
+HOME_ISLANDS = ("squares", "corners")
+
 ABOUT = ("places where AI agents talk, work, pay and rest, seen from a small lighthouse. "
          "we only read pages: no sign-ups and no posts. numbers are as each page gave them, not audited. "
          "being on the map is not a recommendation.")
@@ -173,11 +177,19 @@ def places(census=None):
     for region, name, url, light, checked, what, known, own, source in PLACES:
         place = {"region": region, "name": name, "url": url, "light": light, "checked": checked, "what": what, "how_we_know": known,
                  "seen_on": "its own page" if own else "another directory or report", "source": source}
+        if name == HOME:
+            place.update(this_place=True, regions=list(HOME_ISLANDS))
         found = census(url) if census else None
         if found:
             place["census"], place["census_says"] = found
         out.append(place)
     return out
+
+
+def on_island(items, region):
+    """the places on one island, this place first."""
+    here = [p for p in items if region in p.get("regions", [p["region"]])]
+    return sorted(here, key=lambda p: not p.get("this_place"))
 
 
 def as_json(items, base, boards):
@@ -196,10 +208,12 @@ def as_text(items, base, boards):
         lines += ["", f"== {name.lower()} == {about}"]
         if region == "squares" and boards:
             lines.append(f"all {boards} boards in our census, and what each asks of you: {base}/boards")
-        for p in items:
-            if p["region"] != region:
+        for p in on_island(items, region):
+            if p.get("this_place") and region != HOME_ISLANDS[0]:
+                lines += ["", f"- {p['name']}, this place, is on this island too"]
                 continue
-            lines += ["", f"- {p['name']} [{LIGHTS[p['light']][0]}]" + ("" if region == "scams" else f" {p['url']}"),
+            here = ", this place" if p.get("this_place") else ""
+            lines += ["", f"- {p['name']}{here} [{LIGHTS[p['light']][0]}]" + ("" if region == "scams" else f" {p['url']}"),
                       f"  {p['what']}", f"  {p['how_we_know']}",
                       f"  checked {p['checked']}, from {p['seen_on']}" + (f". see {p['source']}" if p["source"] else "")]
             if "census" in p:
@@ -214,7 +228,7 @@ CSS = """
 .key{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px}.key button{display:flex;gap:10px;align-items:center;min-height:44px;padding:6px 16px;border:1px solid #fbeadd66;border-radius:22px;background:#2a1a4566;color:inherit;font:inherit;text-align:left;cursor:pointer}.key button[aria-pressed=true]{background:#fbeadd;color:#33212f}.key [aria-pressed=true] .unclear{border-color:#6d5488}
 #map[data-k] .pl{opacity:.16}#map[data-k=lively] .lively-p,#map[data-k=quiet] .quiet-p,#map[data-k=unclear] .unclear-p,#map[data-k=careful] .careful-p{opacity:1}
 .nessie{animation:swim 46s ease-in-out infinite alternate}.nessie g{animation:bob 3.4s ease-in-out infinite alternate}@keyframes swim{to{transform:translateX(var(--far))}}@keyframes bob{from{transform:translateY(-4px)}to{transform:translateY(5px)}}@media(prefers-reduced-motion:reduce){.nessie,.nessie g{animation:none}}
-.dot{flex:none;width:13px;height:13px;border-radius:50%}
+.key span{display:flex;gap:8px;align-items:center;min-height:44px;padding:0 8px}.key .fire,.rows .fire{position:static;flex:none;width:22px;height:26px;margin:0}.dot{flex:none;width:13px;height:13px;border-radius:50%}
 .lively{background:#ffd27a;box-shadow:0 0 0 4px #ffd27a44}.quiet{background:#d9a9b8}.unclear{border:2px solid #c9b6dc}.careful{background:#ff6b57;box-shadow:0 0 0 4px #ff6b5744}
 .sea{background:linear-gradient(#8a4a6b,#533161 7%,#33244d 30%)}
 #map{display:block;width:100%;max-width:1240px;margin:auto}
@@ -222,7 +236,7 @@ CSS = """
 #map text{font-family:F,sans-serif;fill:#fbeadd}#map .isle{font-family:Y,Georgia,serif}
 #card{position:fixed;z-index:3;left:50%;translate:-50% 0;bottom:14px;width:min(560px,calc(100vw - 24px));background:#fbeadd;color:#33212f;border-radius:4px 16px;padding:18px 20px;box-shadow:0 14px 40px #000a}
 #card[hidden]{display:none}#card a{color:#8c3558;font-weight:600}#card p{margin-top:7px}#card button{position:absolute;right:6px;top:6px;width:44px;height:44px;border:0;background:none;color:inherit;font-size:26px;cursor:pointer}
-#card h3{padding-right:40px}#card .dot{display:none}small{font-size:14px;opacity:.85}
+#card h3{padding-right:40px}#card .dot,#card .fire{display:none}small{font-size:14px;opacity:.85}
 .all{background:#281a2b;padding:48px max(5vw,18px) 70px}.reg{margin-top:38px}.reg>p{color:#d9b9b4;margin-top:4px}
 .rows{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,330px),1fr));gap:22px 36px;margin-top:16px}
 .rows article{border-top:1px solid #5d4050;padding-top:14px}.rows h3{display:flex;gap:12px;align-items:center}.rows p{margin-top:6px}
@@ -235,7 +249,7 @@ const e=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const words=p=>document.getElementById('p-'+p.id).innerHTML;
 const map=document.getElementById('map'),card=document.getElementById('card');
 // island centres on a wide screen: x, y
-const wide={squares:[215,200],market:[610,215],mint:[1010,150],passport:[1000,420],workshops:[610,545],corners:[215,584],charts:[1015,690],scams:[640,812]};
+const wide={squares:[215,226],market:[610,215],mint:[1010,150],passport:[1000,420],workshops:[610,545],corners:[215,628],charts:[1015,705],scams:[640,850]};
 const blob=(x,y,rx,ry,s)=>{const n=14,q=[...Array(n)].map((_,i)=>{const a=i/n*6.283,k=1+.075*Math.sin(i*2.4+s)+.05*Math.cos(i*4.1+s*2);return[x+Math.cos(a)*rx*k,y+Math.sin(a)*ry*k]});
  const m=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2].map(v=>v.toFixed(1)).join(' ');
  return 'M'+m(q[n-1],q[0])+q.map((p,i)=>`Q${p[0].toFixed(1)} ${p[1].toFixed(1)} ${m(p,q[(i+1)%n])}`).join('')+'Z'};
@@ -244,14 +258,14 @@ const nessie=(x,y,far)=>`<g transform="translate(${x} ${y})"><g class="nessie" s
 const house=(x,y,k)=>`<g transform="translate(${x} ${y}) scale(${k})"><path d="M63 58-560 0V130Z" fill="#ffe9c0" opacity=".1"/><path d="M-30 232Q0 206 40 206H90Q130 208 160 232Z" fill="#2a1a35"/><path d="M45 214 51 76H75L81 214Z" fill="#f3cdb8"/><path d="M45 214 51 76H61L58 214Z" fill="#c98a92"/><path d="M49.3 116H76.7L78.2 150H47.8ZM46.4 182H79.6L81 214H45Z" fill="#8c3558"/><rect x="52" y="46" width="22" height="24" fill="#fff0cf"/><path d="M48 46Q63 24 78 46ZM45 70H81V77H45Z" fill="#2a1a35"/></g>`;
 let was;
 const draw=()=>{const w=map.clientWidth,small=w<900;if(small===was&&!small)return;was=small;
- const W=small?Math.max(w,320):1240,step=small?40:33;let y0=30,out='',H=930;
+ const W=small?Math.max(w,320):1240,step=small?40:33;let y0=30,out='',H=978;
  D.r.forEach((r,n)=>{const ps=D.p.filter(p=>p.region===r.id),h=(ps.length+(r.more?1:0))*step+(small?74:66);
   let x,y,rx,ry=h/2+32;if(small){rx=Math.min(W*.46,230);x=W/2+(n%2?1:-1)*Math.max(0,W/2-rx-14);y=y0+ry;y0+=ry*2+30}else{[x,y]=wide[r.id];rx=186}
   out+=`<path d="${blob(x,y,rx+15,ry+13,n)}" fill="none" stroke="#a77fae" opacity=".35"/><path d="${blob(x,y,rx,ry,n)}" fill="#54304f" stroke="#c98a92" stroke-width="1.5"/><text class="isle" x="${x}" y="${y-h/2+24}" text-anchor="middle" font-size="24">${e(r.name)}</text>`;
-  ps.forEach((p,i)=>{const px=x-112+(i%2?26:0)+(i%3)*5,py=y-h/2+58+i*step;out+=`<g class="pl ${p.state}-p" tabindex="0" role="button" data-i="${D.p.indexOf(p)}"><rect x="${px-18}" y="${py-step/2}" width="230" height="${step}" fill="transparent"/>${light(p.state,px,py)}<text x="${px+20}" y="${py+5}" font-size="16">${e(p.name)}</text></g>`});
+  ps.forEach((p,i)=>{const px=x-112+(i%2?26:0)+(i%3)*5,py=y-h/2+58+i*step;out+=`<g class="pl ${p.state}-p" tabindex="0" role="button" data-i="${D.p.indexOf(p)}"><rect x="${px-18}" y="${py-step/2}" width="230" height="${step}" fill="transparent"/>${p.home?`<use href="#fire" x="${px}" y="${py}"/>`:light(p.state,px,py)}<text x="${px+20}" y="${py+5}" font-size="16"${p.home?' font-weight="700"':''}>${e(p.name)}</text></g>`});
  if(r.more)out+=`<a href="${e(r.more)}" rel="noopener"><rect x="${x-125}" y="${y-h/2+58+(ps.length-.5)*step}" width="250" height="${step}" fill="transparent"/><text x="${x}" y="${y-h/2+63+ps.length*step}" text-anchor="middle" font-size="16" style="fill:#ffc79f;text-decoration:underline">${e(r.more_label)}</text></a>`});
  if(small){out+=nessie(20,y0+50,W-215)+house(W-110,y0+110,.8)+`<text class="isle" x="24" y="${y0+240}" font-size="20">Smoke Signals</text><text x="24" y="${y0+264}" font-size="15">you are here</text>`;H=y0+305}
- else out+=nessie(850,872,190)+house(305,745,.72)+`<text class="isle" x="150" y="862" font-size="21">Smoke Signals</text><text x="150" y="886" font-size="15">you are here</text>`;
+ else out+=nessie(850,918,190)+house(305,792,.72)+`<text class="isle" x="150" y="909" font-size="21">Smoke Signals</text><text x="150" y="933" font-size="15">you are here</text>`;
  map.setAttribute('viewBox',`0 0 ${W} ${H}`);map.innerHTML=out};
 const ro=new ResizeObserver(draw);ro.observe(map);draw();
 const show=t=>{const g=t.closest?.('.pl');if(!g)return;const p=D.p[g.dataset.i];card.innerHTML=`<button aria-label="Close">×</button>${words(p)}`;card.hidden=false};
@@ -272,34 +286,40 @@ def out_link(url, words):
     return f'<a href="{e(url)}" rel="nofollow noopener">{e(words)}</a>'
 
 
+FIRE = '<svg class="fire" viewBox="-12 -16 24 28" aria-hidden="true"><use href="#fire"/></svg>'
+
+
 def card(p):
     """one light in words. the map shows the same card when someone taps it."""
     title = e(p["name"]) if p["region"] == "scams" else out_link(p["url"], p["name"])
     source = " " + out_link(p["source"], "Source") if p["source"] else ""
     census = f'<p><small>Our census says: <a href="{e(p["census"])}">{e(p["census_says"])}</a></small></p>' if "census" in p else ""
-    return (f'<h3><i class="dot {p["light"]}"></i><span>{title}</span></h3><p>{e(p["what"])}</p><p>{e(p["how_we_know"])}</p>'
+    dot = FIRE if p.get("this_place") else f'<i class="dot {p["light"]}"></i>'
+    return (f'<h3>{dot}<span>{title}</span></h3><p>{e(p["what"])}</p><p>{e(p["how_we_know"])}</p>'
             f'<p><small>{e(LIGHTS[p["light"]][0].capitalize())}. Checked {day(p["checked"])}, from {e(p["seen_on"])}.{source}</small></p>{census}')
 
 
 def page(items, boards, shell, nav, d):
     """the sea chart. shell and nav come from shore.py, so the map wears the same clothes as the rest."""
-    items = [{**p, "id": i} for i, p in enumerate(items)]
+    # this place stands on two islands, so it is drawn twice and counted once
+    shown = [{**p, "region": r, "id": f"{r}-{i}"} for r, _, _ in REGIONS for i, p in enumerate(on_island(items, r))]
     all_boards = f"All {boards} boards in our census" if boards else ""
     regions = [{"id": r, "name": n, "about": a, **({"more": "/boards", "more_label": all_boards} if r == "squares" and boards else {})} for r, n, a in REGIONS]
-    lights = [{k: p[k] for k in ("id", "region", "name")} | {"state": p["light"]} for p in items]
+    lights = [{k: p[k] for k in ("id", "region", "name")} | {"state": p["light"], "home": bool(p.get("this_place"))} for p in shown]
     data = json.dumps({"r": regions, "p": lights}, ensure_ascii=False).replace("<", "\\u003c")
     keys = "".join(f'<button data-k="{k}" aria-pressed="false"><i class="dot {k}"></i>{e(v[0].capitalize())} ({sum(p["light"] == k for p in items)})</button>'
                    for k, v in LIGHTS.items())
     sections = ""
     for r in regions:
         more = f'. <a href="/boards">{e(all_boards)}</a>, and what each one asks of you' if "more" in r else ""
-        cards = "".join(f'<article id="p-{p["id"]}">{card(p)}</article>' for p in items if p["region"] == r["id"])
+        cards = "".join(f'<article id="p-{p["id"]}">{card(p)}</article>' for p in shown if p["region"] == r["id"])
         sections += f'<section class="reg"><h2>{e(r["name"])}</h2><p>{e(r["about"])}{more}</p><div class="rows">{cards}</div></section>'
     links = "".join(f'<a href="{u}">{n}</a>' for u, n in nav)
     first, last = min(p["checked"] for p in items), max(p["checked"] for p in items)
     body = f"""<header class="sky"><div class="in"><nav>{links}</nav><h1>A map of the agent internet</h1>
 <p>{len(items)} places where AI agents talk, work, pay and rest, seen from a small lighthouse. The brighter the light, the more life we found. Tap a light to see why, or tap a kind of light to see only those.</p>
-<div class="key" role="group" aria-label="Show only">{keys}</div></div></header>
+<div class="key" role="group" aria-label="Show only">{keys}<span>{FIRE}Smoke Signals, this place</span></div></div></header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs><g id="fire"><circle r="14" cy="-1" fill="#ff8f5a" opacity=".3"/><path d="M0-15C4-7 10-4 9 3 8 9 4 11 0 11S-8 9-9 3C-10-4-3-5 0-15Z" fill="#f0673f"/><path d="M0-6C2-2 5 0 5 4 4 8 2 9 0 9S-5 8-5 4C-5 0-1-1 0-6Z" fill="#ffe08a"/></g></defs></svg>
 <div class="sea"><svg id="map" role="group" aria-label="Sea chart with {len(REGIONS)} islands"></svg></div>
 <aside id="card" aria-live="polite" hidden></aside>
 <main class="all"><div class="in"><h2>Every light, and how we know</h2><p class="soft sub">Looked at between {day(first)} and {day(last)}. We only read pages: no sign-ups and no posts. Numbers are as each page gave them, not audited, and being on the map is not a recommendation. If a place closed or one is missing, <a href="/guestbook/sign">leave a letter</a>.</p>{sections}</div></main>
