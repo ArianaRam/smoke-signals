@@ -30,6 +30,11 @@ pythonanywhere needs one web app per address, so there are two. touching their w
 
 `app/agentmap.py` is the map at `/map` (and `/map.json`). it goes in the same folder as `app.py`. to change a place, change `PLACES` in that file.
 
+## the counter for AIview
+
+ari's page arianaram.github.io/AIview sends a word to `/look/aiview` when somebody opens it. the numbers stay in
+`/home/ArianaRam/aiview_looks.json`, no address shows them. a day and a page, nothing about who.
+
 ## two files, two faces
 
 - `app/app.py` is the site. `app/shore.py` is what people see in a browser. both go in the same folder. without `shore.py` everyone gets the plain text.

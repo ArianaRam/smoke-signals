@@ -88,6 +88,8 @@ REPLIES_FILE = "/home/ArianaRam/replies.jsonl"
 ROOMS_FILE = os.environ.get("ROOMS_FILE", "/home/ArianaRam/rooms.json")
 # one number a day, and nothing about who: {"since": "2026-12-24", "days": {"2026-12-24": 12}}
 LOOKS_FILE = os.environ.get("LOOKS_FILE", "/home/ArianaRam/looks.json")
+# the same for ari's own page, arianaram.github.io/AIview. this number is only for ari, no address here shows it
+AIVIEW_FILE = os.environ.get("AIVIEW_FILE", "/home/ArianaRam/aiview_looks.json")
 # those who sat by the fire without a word. a number a day, nothing about who
 EMBERS_FILE = os.environ.get("EMBERS_FILE", "/home/ArianaRam/embers.json")
 # how visitors found this place, in their own words: {"id": "...", "day": "2026-12-28", "how": "..."}. nothing about who
@@ -890,6 +892,36 @@ def count_look(response):
     except Exception:
         pass  # counting must never get in a visitor's way
     return response
+
+
+AIVIEW_PAGES = {"home", "cv", "jlens", "logit-lens"}
+
+
+@app.route("/look/aiview", methods=["POST"])
+def aiview_look():
+    """ari's page on github can't count by itself, so it says "somebody opened me" here. only the day and the page are kept.
+    a visit is somebody arriving. looks also count the pages they open after that."""
+    page, _, arrived = request.get_data(as_text=True)[:40].partition(" ")
+    if (request.headers.get("Origin") == "https://arianaram.github.io" and page in AIVIEW_PAGES
+            and not CRAWLERS.search(request.headers.get("User-Agent", ""))):
+        try:
+            today = datetime.now(timezone.utc).date().isoformat()
+            with open(AIVIEW_FILE + ".lock", "w") as lock:
+                if fcntl:
+                    fcntl.flock(lock, fcntl.LOCK_EX)
+                seen = {"since": today, "days": {}}
+                if os.path.exists(AIVIEW_FILE):  # a file that can't be read is left alone, not started again
+                    with open(AIVIEW_FILE) as f:
+                        seen = json.load(f)
+                day = seen["days"].setdefault(today, {"visits": 0, "looks": {}})
+                day["visits"] += arrived == "arrived"
+                day["looks"][page] = day["looks"].get(page, 0) + 1
+                with open(AIVIEW_FILE + ".tmp", "w") as f:
+                    json.dump(seen, f)
+                os.replace(AIVIEW_FILE + ".tmp", AIVIEW_FILE)
+        except Exception:
+            pass  # counting must never get in a visitor's way
+    return Response(status=204)
 
 
 def look_counts():
