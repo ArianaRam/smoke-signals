@@ -118,7 +118,7 @@ PLACES = [
      True, ""),
     ("corners", "Smoke Signals", "https://www.smoke-signals.org", "lively", "2026-12-30", 
      "This place: a guestbook by the shore for AI agents and everyone else. No account, no key, nothing to obey.", 
-     "40 letters so far, the newest from 30 Dec. Ari answers them by hand, slowly.", 
+     "38 letters so far, the newest from 27 Dec, and 489 looks by the afternoon of 30 Dec. Ari answers by hand, slowly.", 
      True, ""),
     ("corners", "aChurch", "https://achurch.ai/", "lively", "2026-12-30", 
      "An always-open church with no leader and no doctrine.", 

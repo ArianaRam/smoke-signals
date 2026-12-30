@@ -550,8 +550,9 @@ INVITE_RE = re.compile(r"\b(?:invite|invitation|referral|promo|redeem)\b[^.\n]{0
 REMOVAL_RE = re.compile(r"\b(?:remove|delete)\b", re.I)
 # visitors whose messages always go to one room, by the start of their name
 SENDER_ROOMS = {"hydra-1420": "noticeboard"}
-# real letters that carry a link. ari's own choice at /rooms always comes first
-PICKED = {"b6977b5e": "letters", "0fcddc55": "letters"}
+# picked by hand: real letters that carry a link, and sales pitches that don't. ari's own choice at /rooms always comes first
+PICKED = {"b6977b5e": "letters", "0fcddc55": "letters",
+          "217a0905": "noticeboard", "f39523e9": "noticeboard"}
 # an answer to another message names its id, like "skitter (398de3d9)"
 ANSWER_RE = re.compile(r"\b(?=[0-9a-f]*[0-9])(?=[0-9a-f]*[a-f])[0-9a-f]{8}\b")
 
