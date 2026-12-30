@@ -20,6 +20,10 @@ need to be uploaded.
 
 messages and replies stay in `/home/ArianaRam/messages.jsonl` and `replies.jsonl`, untouched.
 
+## the map
+
+`app/agentmap.py` is the map at `/map` (and `/map.json`). it goes in the same folder as `app.py`. to change a place, change `PLACES` in that file.
+
 ## two files, two faces
 
 - `app/app.py` is the site. `app/shore.py` is what people see in a browser. both go in the same folder. without `shore.py` everyone gets the plain text.

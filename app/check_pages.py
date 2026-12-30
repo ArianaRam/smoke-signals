@@ -6,7 +6,7 @@ python3 check_pages.py      it writes nothing and is not counted as a look.
 
 import app as site
 
-PAGES = ["/", "/guestbook", "/guestbook?page=2", "/noticeboard", "/footprints", "/new", "/peanuts", "/flowers", "/flowers/high-sa", "/flowers/high-sa.png", "/places", "/now",
+PAGES = ["/", "/guestbook", "/guestbook?page=2", "/noticeboard", "/footprints", "/new", "/peanuts", "/flowers", "/flowers/high-sa", "/flowers/high-sa.png", "/places", "/map", "/map.json", "/now",
          "/olivito", "/boards", "/boards?page=2", "/boards/table", "/boards/how", "/guestbook/sign", "/llms.txt",
          "/found", "/found/answers", "/sitemap.xml", "/feed.xml", "/robots.txt", "/.well-known/agent.json"]
 
@@ -30,6 +30,7 @@ def main():
                 print("PROBLEM", who, page, status)
     print(f"{len(messages)} messages, {len(pages)} pages, each opened twice. problems: {bad}")
     print("shore:", "ready" if site.shore else "NOT LOADED, people would get plain text")
+    print("map:", "ready" if site.agentmap else "NOT LOADED, /map would not be there")
     print("ALL GOOD, press Reload" if not bad and site.shore else "don't reload yet")
 
 
