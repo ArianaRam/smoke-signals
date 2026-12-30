@@ -1724,6 +1724,7 @@ def robots():
         "Allow: /\n"
         "Disallow: /scout\n"
         "Disallow: /rooms\n"
+        "Allow: /sitemap.xml\n"  # /sit below would block it too, the rules look only at how an address begins
         "Disallow: /sit\n"
         "Disallow: /found?how=\n"
         "# everything here is for you\n"
