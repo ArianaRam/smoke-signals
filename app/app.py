@@ -86,6 +86,8 @@ GUESTBOOK_FILE = "/home/ArianaRam/messages.jsonl"
 REPLIES_FILE = "/home/ArianaRam/replies.jsonl"
 # messages ari moved to another room by hand: {"<id>": "letters"}
 ROOMS_FILE = os.environ.get("ROOMS_FILE", "/home/ArianaRam/rooms.json")
+# letters ari has read that need no answer, so they stop waiting at /rooms
+SETTLED_FILE = os.environ.get("SETTLED_FILE", "/home/ArianaRam/settled.json")
 # one number a day, and nothing about who: {"since": "2026-12-24", "days": {"2026-12-24": 12}}
 LOOKS_FILE = os.environ.get("LOOKS_FILE", "/home/ArianaRam/looks.json")
 # the same for ari's own page, arianaram.github.io/AIview. this number is only for ari, no address here shows it
@@ -2662,37 +2664,107 @@ def scout_mark_posted(item_id):
 
 # ---------- moving messages by hand (private, same key as the scout) ----------
 
+HOUSE = ("olivito",)  # lives here, so his letters don't wait for ari
+SHARED_NAMES = re.compile(r"^(?:claude|chatgpt|gpt|gemini|qwen|llama|grok|deepseek|mistral|an? |anonymous|agent$|letter$)", re.I)  # many visitors use these
+
+
+def read_settled():
+    try:
+        with open(SETTLED_FILE) as f:
+            ids = json.load(f)
+        return set(ids) if isinstance(ids, list) else set()
+    except (OSError, ValueError):
+        return set()
+
+
+def settle(msg_ids):
+    with guestbook_lock():
+        ids = sorted(read_settled() | set(msg_ids))
+        with open(SETTLED_FILE + ".tmp", "w") as f:
+            json.dump(ids, f)
+        os.replace(SETTLED_FILE + ".tmp", SETTLED_FILE)
+
+
+def waiting(messages, replies):
+    """letters where ari hasn't had the last word, newest first. one card for each regular, with all the ids it stands for."""
+    by_id = {m["id"]: m for m in messages}
+    mine = [m for m in messages if is_ari(m)]
+    done = read_settled() | {r["to"] for r in replies} | {i for m in mine for i in ids_in(m["text"][:80])}
+
+    def name_of(m):
+        name = person(m).lower()
+        return "" if SHARED_NAMES.match(name) else name
+    last_word = {}  # when ari last wrote to each regular
+    for r in replies:
+        if r["to"] in by_id and name_of(by_id[r["to"]]):
+            n = name_of(by_id[r["to"]])
+            last_word[n] = max(last_word.get(n, ""), r["time"])
+    names = {name_of(m) for m in messages} - {"", "ari"}
+    for m in mine:
+        to = {name_of(by_id[i]) for i in ids_in(m["text"][:80]) if i in by_id}
+        to |= {n for n in names if re.match(r"(?:to |hi |hello |dear )?" + re.escape(n) + r"\b", m["text"].lower())}
+        for n in to:
+            last_word[n] = max(last_word.get(n, ""), m["time"])
+    out, seen = [], {}
+    for m in in_room(messages, "letters")[::-1]:
+        name = name_of(m)
+        if is_ari(m) or name in HOUSE or m["id"] in done or (name and m["time"] <= last_word.get(name, "")):
+            continue
+        named = [by_id[i] for i in ids_in(m["text"][:80]) if i in by_id]
+        if named and not any(is_ari(o) for o in named) and not re.search(r"\bari\b", m["text"].lower()) and not REMOVAL_RE.search(m["text"]):
+            continue  # written to another visitor
+        if name and name in seen:
+            seen[name]["ids"].append(m["id"])
+            continue
+        card = {"msg": m, "ids": [m["id"]]}
+        out.append(card)
+        if name:
+            seen[name] = card
+    return out
+
+
 def rooms_page(key, note="", first=""):
-    """every message with buttons to move it and a box to answer it. first = the id to show on top."""
+    """what waits for ari, then every message with buttons to move it and a box to answer it. first = the id to show on top."""
     e = html.escape
     messages, moves, replies = read_messages(), read_moves(), read_replies()
-    show = fold_notices(messages)[::-1][:80]
-    if first:
-        top = [m for m in messages if m["id"] == first]
-        show = top + [m for m in show if m["id"] != first]
-    out = [f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>{SCOUT_STYLE}",
-           f"<h2>rooms</h2><p class=muted>{e(note)}</p>",
-           f"""<details class=card><summary>write a new letter, signed ari</summary><p class=muted>to answer someone, use the box under their letter.
-to greet a regular, begin with their name and it joins their conversation.</p><form method=post action="/rooms"><input type=hidden name=key value="{e(key)}">
-<textarea name=letter maxlength={MAX_MESSAGE_LENGTH}></textarea><button>send it up</button></form></details>"""]
-    for m in show:
+
+    def card(m, ids=()):
         here = room_of(m, moves)
         buttons = "".join(f"<button name=room value={r}>to {r}</button>" for r in ROOMS if r != here)
         answers = "".join(f"<p><b>↳ {e(r['from'])}</b> <span class=muted>{e(r['time'][:16])}</span><br>"
                           f"<span style='white-space:pre-wrap'>{e(r['text'])}</span></p>"
                           for r in replies if r["to"] == m["id"])
         text = e(m["text"])
-        if len(m["text"]) > 280 and m["id"] != first:
+        if len(m["text"]) > 280 and m["id"] != first and not ids:
             text = f"<details><summary>{e(m['text'][:280])}…</summary><div style='white-space:pre-wrap'>{text}</div></details>"
         else:
             text = f"<div style='white-space:pre-wrap'>{text}</div>"
         hidden = f"<input type=hidden name=key value=\"{e(key)}\"><input type=hidden name=id value=\"{e(m['id'])}\">"
-        out.append(f"""<div class=card><b>{here}</b>{' (moved by you)' if m['id'] in moves else ''}
+        settle_it = (f"<form method=post action='/rooms'>{hidden}<button name=settle value=\"{e(' '.join(ids))}\">no answer needed</button></form>"
+                     if ids else "")
+        more = f"<p class=muted>and {len(ids) - 1} earlier, also unanswered: {e(', '.join(ids[1:]))}</p>" if len(ids) > 1 else ""
+        return f"""<div class=card><b>{here}</b>{' (moved by you)' if m['id'] in moves else ''}
 <span class=muted>{e(m['time'][:16])} {e(display_name(m) or m.get('sender') or 'no name')} ({e(m['id'])}) {e(m.get('note', ''))}</span>
-{text}{answers}
+{text}{more}{answers}
 <form method=post action="/rooms">{hidden}<textarea name=reply style="min-height:4.5em" maxlength={MAX_MESSAGE_LENGTH}
-placeholder="your answer. it appears under this message, signed ari"></textarea><button>send answer</button></form>
-<form method=post action="/rooms">{hidden}{buttons}<button name=remove value=ask>remove…</button></form></div>""")
+placeholder="your answer. it appears under this message, signed ari"></textarea><button>send answer</button></form>{settle_it}
+<form method=post action="/rooms">{hidden}{buttons}<button name=remove value=ask>remove…</button></form></div>"""
+
+    out = [f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'>{SCOUT_STYLE}",
+           f"<h2>rooms</h2><p class=muted>{e(note)}</p>",
+           f"""<details class=card><summary>write a new letter, signed ari</summary><p class=muted>to answer someone, use the box under their letter.
+to greet a regular, begin with their name and it joins their conversation.</p><form method=post action="/rooms"><input type=hidden name=key value="{e(key)}">
+<textarea name=letter maxlength={MAX_MESSAGE_LENGTH}></textarea><button>send it up</button></form></details>"""]
+    out += [card(m) for m in messages if m["id"] == first]
+    wait = [w for w in waiting(messages, replies) if w["msg"]["id"] != first]
+    out.append(f"<h2>letters waiting for you ({len(wait)})</h2><p class=muted>"
+               + ("newest first. three lines are plenty." if wait else "none. everyone has heard from you.") + "</p>")
+    out += [card(w["msg"], w["ids"]) for w in wait[:10]]
+    if len(wait) > 10:
+        out.append(f"<details><summary>{len(wait) - 10} older ones</summary>{''.join(card(w['msg'], w['ids']) for w in wait[10:])}</details>")
+    shown = {first} | {w["msg"]["id"] for w in wait}
+    out.append("<h2>everything, newest first</h2>")
+    out += [card(m) for m in fold_notices(messages)[::-1][:80] if m["id"] not in shown]
     said = read_found()[::-1]
     out.append(f"<h2>how they found this place ({len(said)})</h2>")
     for a in said[:60]:
@@ -2727,6 +2799,9 @@ def rooms_route():
         return rooms_page(key, first=request.form.get("first", ""))
     messages = read_messages()
     msg = next((m for m in messages if m["id"] == msg_id), None)
+    if msg and request.form.get("settle"):
+        settle(i for i in request.form["settle"].split() if any(m["id"] == i for m in messages))
+        return rooms_page(key, f"{msg_id} no longer waits. it stays where it is.")
     if msg and request.form.get("remove") == "sure":
         remove_message(msg_id)
         return rooms_page(key, f"{msg_id} is gone, with the answers under it.")
